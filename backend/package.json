@@ -1,0 +1,26 @@
+{
+  "name": "vis-iot-hub-backend",
+  "version": "1.0.0",
+  "description": "Backend API for VIS IoT Hub",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
+    "setup-db": "node scripts/setup-db.js",
+    "seed-db": "node scripts/seed-db.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "mysql2": "^3.6.5",
+    "mqtt": "^5.2.0",
+    "socket.io": "^4.7.2",
+    "jsonwebtoken": "^9.1.0",
+    "bcryptjs": "^2.4.3",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  }
+}
