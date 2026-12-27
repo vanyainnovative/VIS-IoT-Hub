@@ -162,10 +162,36 @@ sudo systemctl enable certbot.timer
 
 ```bash
 cd app
+npm ci
 npm run build:web
 
-# Upload web-build folder to Hostinger public_html/app/
+# Upload the CONTENTS of app/web-build/ to the website document root
+# (usually public_html/). index.html must be directly inside that folder.
 ```
+
+This repository includes a GitHub Actions workflow at
+`.github/workflows/deploy-hostinger.yml`. It builds the app on pushes to
+`develop` and uploads `app/web-build/` to Hostinger over FTPS. Configure these
+GitHub repository Actions secrets before enabling it:
+
+- `HOSTINGER_FTP_SERVER`: the FTP host shown in Hostinger.
+- `HOSTINGER_FTP_USERNAME` and `HOSTINGER_FTP_PASSWORD`: an FTP account for this site.
+- `HOSTINGER_SERVER_DIR`: the site's document root, usually `public_html/` or
+    the domain-specific `public_html/` path shown in Hostinger.
+
+Optionally configure repository Actions variables `EXPO_PUBLIC_API_URL` and
+`EXPO_PUBLIC_WS_URL` to the public backend URL. If the backend is reverse-proxied
+on the same origin as the website, set both to that HTTPS origin. Without these
+variables, the app uses the website's own origin for its API and WebSocket.
+
+Since this workflow publishes the built site, disable Hostinger's direct Git
+auto-deployment to the same document root (or configure it to deploy somewhere
+else). Otherwise its source checkout can overwrite the built `index.html`.
+
+The local `app/.env` is ignored by Git and is not included in this production
+build. Do not set production API variables to `127.0.0.1`: that address would
+refer to each visitor's own computer. Host the backend separately or reverse-
+proxy it on the website origin before expecting login/device data to work.
 
 ---
 
@@ -205,6 +231,15 @@ pm2 monit
 ---
 
 ## Troubleshooting
+
+### Website returns 403 Forbidden
+
+- Confirm `public_html/index.html` exists; upload the contents of `app/web-build/`,
+    not the repository root or the `web-build` directory as an extra nested folder.
+- Check that directories are readable/traversable (typically `755`) and files are
+    readable (typically `644`), and remove any deny rule affecting the site root.
+- On shared hosting, confirm the domain's document root is the directory where
+    the built `index.html` was deployed.
 
 ### Backend won't start
 ```bash
