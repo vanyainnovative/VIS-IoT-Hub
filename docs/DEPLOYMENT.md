@@ -176,8 +176,10 @@ GitHub repository Actions secrets before enabling it:
 
 - `HOSTINGER_FTP_SERVER`: the FTP host shown in Hostinger.
 - `HOSTINGER_FTP_USERNAME` and `HOSTINGER_FTP_PASSWORD`: an FTP account for this site.
-- `HOSTINGER_SERVER_DIR`: the site's document root, usually `public_html/` or
-    the domain-specific `public_html/` path shown in Hostinger.
+
+For the Hostinger FTP account shown in the setup example, its “Folder to upload
+files” is already `public_html`. The workflow uploads to that FTP account's root
+(`./`); do not append another `public_html` directory.
 
 Optionally configure repository Actions variables `EXPO_PUBLIC_API_URL` and
 `EXPO_PUBLIC_WS_URL` to the public backend URL. If the backend is reverse-proxied
