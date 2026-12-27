@@ -6,42 +6,61 @@ import {
   StyleSheet,
   Text,
   ActivityIndicator,
+  TouchableOpacity,
 } from 'react-native';
 import api from '../services/api';
-import { useSocket } from '../hooks/useSocket';
 import DeviceCard from '../components/DeviceCard';
-import { Device, DeviceUpdate } from '../types';
+import { Device } from '../types';
 import { colors, spacing, typography } from '../utils/theme';
 import { getErrorMessage } from '../utils/errors';
+import { getItemAsync, setItemAsync } from '../services/storage';
+
+const ENABLED_DEVICES_KEY = 'enabled_device_ids';
+const POWERED_DEVICES_KEY = 'powered_device_ids';
+const DEFAULT_ENABLED_DEVICES = ['bbb001'];
+const DEFAULT_POWERED_DEVICES = ['bbb001'];
 
 const DashboardScreen: React.FC = () => {
   const [devices, setDevices] = useState<Device[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { subscribeToDeviceUpdates } = useSocket();
+  const [enabledDeviceIds, setEnabledDeviceIds] = useState<string[]>(DEFAULT_ENABLED_DEVICES);
+  const [poweredDeviceIds, setPoweredDeviceIds] = useState<string[]>(DEFAULT_POWERED_DEVICES);
 
   useEffect(() => {
+    const fetchEnabledDeviceIds = async () => {
+      try {
+        const storedEnabledDeviceIds = await getItemAsync(ENABLED_DEVICES_KEY);
+        if (storedEnabledDeviceIds) {
+          setEnabledDeviceIds(JSON.parse(storedEnabledDeviceIds));
+        }
+      } catch (err) {
+        console.error('Error fetching enabled device IDs:', err);
+      }
+    };
+
+    const fetchPoweredDeviceIds = async () => {
+      try {
+        const storedPoweredDeviceIds = await getItemAsync(POWERED_DEVICES_KEY);
+        if (storedPoweredDeviceIds) {
+          setPoweredDeviceIds(JSON.parse(storedPoweredDeviceIds));
+        }
+      } catch (err) {
+        console.error('Error fetching powered device IDs:', err);
+      }
+    };
+
+    fetchEnabledDeviceIds();
+    fetchPoweredDeviceIds();
     fetchDevices();
+
+    const intervalId = setInterval(() => {
+      fetchDevices();
+    }, 5000);
+
+    return () => clearInterval(intervalId);
   }, []);
-
-  useEffect(() => {
-    const unsubscribe = subscribeToDeviceUpdates((update: DeviceUpdate) => {
-      setDevices((prevDevices) =>
-        prevDevices.map((device) =>
-          device.device_id === update.deviceId && device.data_type === update.dataType
-            ? {
-                ...device,
-                value: update.value,
-                received_at: update.timestamp,
-              }
-            : device
-        )
-      );
-    });
-
-    return unsubscribe;
-  }, [subscribeToDeviceUpdates]);
 
   const fetchDevices = async () => {
     try {
@@ -60,6 +79,37 @@ const DashboardScreen: React.FC = () => {
   const onRefresh = () => {
     setRefreshing(true);
     fetchDevices();
+  };
+
+  const toggleDeviceEnabled = async (deviceId: string) => {
+    try {
+      const newEnabledDeviceIds = enabledDeviceIds.includes(deviceId)
+        ? enabledDeviceIds.filter((id) => id !== deviceId)
+        : [...enabledDeviceIds, deviceId];
+
+      setEnabledDeviceIds(newEnabledDeviceIds);
+      await setItemAsync(ENABLED_DEVICES_KEY, JSON.stringify(newEnabledDeviceIds));
+    } catch (err) {
+      console.error('Error updating enabled devices:', err);
+    }
+  };
+
+  const toggleDevicePower = async (deviceId: string) => {
+    try {
+      const isCurrentlyPowered = poweredDeviceIds.includes(deviceId);
+      const newPoweredDeviceIds = isCurrentlyPowered
+        ? poweredDeviceIds.filter((id) => id !== deviceId)
+        : [...poweredDeviceIds, deviceId];
+      const command = isCurrentlyPowered ? 'OFF' : 'ON';
+
+      await api.post(`/devices/${encodeURIComponent(deviceId)}/control`, { command });
+      setPoweredDeviceIds(newPoweredDeviceIds);
+      await setItemAsync(POWERED_DEVICES_KEY, JSON.stringify(newPoweredDeviceIds));
+      setError(null);
+    } catch (err: any) {
+      setError(`Unable to publish ${deviceId} power command: ${err.message || 'Unknown error'}`);
+      console.error('Error updating device power state:', err);
+    }
   };
 
   if (loading) {
@@ -83,7 +133,15 @@ const DashboardScreen: React.FC = () => {
       <FlatList
         data={devices}
         keyExtractor={(item) => `${item.device_id}-${item.data_type}`}
-        renderItem={({ item }) => <DeviceCard device={item} />}
+        renderItem={({ item }) => (
+          <DeviceCard
+            device={item}
+            enabled={enabledDeviceIds.includes(item.device_id)}
+            poweredOn={poweredDeviceIds.includes(item.device_id)}
+            onToggleEnabled={() => toggleDeviceEnabled(item.device_id)}
+            onTogglePower={() => toggleDevicePower(item.device_id)}
+          />
+        )}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         contentContainerStyle={devices.length === 0 ? styles.emptyList : {}}
         ListEmptyComponent={

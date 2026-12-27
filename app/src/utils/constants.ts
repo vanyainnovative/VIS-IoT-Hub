@@ -1,6 +1,6 @@
 // API Configuration
-export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
-export const WS_URL = process.env.EXPO_PUBLIC_WS_URL || 'http://localhost:3000';
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://127.0.0.1:3000').replace(/\/$/, '');
+export const WS_URL = (process.env.EXPO_PUBLIC_WS_URL || 'http://127.0.0.1:3000').replace(/\/$/, '');
 
 // Storage Keys
 export const STORAGE_AUTH_TOKEN = 'auth_token';

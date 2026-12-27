@@ -1,7 +1,8 @@
-require('dotenv').config();
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 const mqtt = require('mqtt');
 
-const MQTT_BROKER = process.env.MQTT_BROKER_URL || 'mqtt://test.mosquitto.org';
+const MQTT_BROKER = process.env.MQTT_BROKER_URL || 'mqtt://broker.hivemq.com';
 const DEVICE_ID = 'sensor-001';
 const PUBLISH_INTERVAL = 5000; // 5 seconds
 

@@ -10,9 +10,11 @@ const getSocket = (): Socket => {
       reconnection: true,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 5000,
-      reconnectionAttempts: 5,
+      reconnectionAttempts: 50,
       autoConnect: false,
       transports: ['websocket', 'polling'],
+      withCredentials: false,
+      forceNew: true,
     });
 
     socket.on('connect', () => {
@@ -32,7 +34,8 @@ const getSocket = (): Socket => {
 
 export const connectSocket = (): void => {
   const s = getSocket();
-  if (!s.connected) {
+  if (!s.connected && !s.active) {
+    console.log('Connecting to WebSocket server...', WS_URL);
     s.connect();
   }
 };
@@ -42,14 +45,22 @@ export const disconnectSocket = (): void => {
   if (s.connected) {
     s.disconnect();
   }
+  socket = null;
 };
 
 export const onDeviceUpdate = (callback: (data: DeviceUpdate) => void): (() => void) => {
   const s = getSocket();
-  s.on('device_update', callback);
+  connectSocket();
+
+  const handleDeviceUpdate = (data: DeviceUpdate) => {
+    console.log('Received device update:', data);
+    callback(data);
+  };
+
+  s.on('device_update', handleDeviceUpdate);
 
   return () => {
-    s.off('device_update', callback);
+    s.off('device_update', handleDeviceUpdate);
   };
 };
 

@@ -8,6 +8,8 @@ export interface Device {
   data_type: string;
   value: number;
   mqtt_topic: string;
+  sensor_name?: string;
+  unit?: string;
   received_at: string;
 }
 
@@ -15,6 +17,8 @@ export interface DeviceUpdate {
   deviceId: string;
   dataType: string;
   value: number;
+  sensorName?: string;
+  unit?: string;
   timestamp: string;
 }
 

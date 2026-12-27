@@ -1,11 +1,11 @@
-require('dotenv').config();
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 const mysql = require('mysql2/promise');
 
 const createDatabase = async () => {
   try {
     console.log('Setting up database...');
 
-    // Connect to MySQL without database
     const connection = await mysql.createConnection({
       host: process.env.DB_HOST || 'localhost',
       user: process.env.DB_USER || 'root',
@@ -15,16 +15,13 @@ const createDatabase = async () => {
 
     const dbName = process.env.DB_NAME || 'iot_mvp';
 
-    // Create database
     console.log(`Creating database: ${dbName}`);
-    await connection.execute(`CREATE DATABASE IF NOT EXISTS ${dbName}`);
+    await connection.query(`CREATE DATABASE IF NOT EXISTS ${dbName}`);
 
-    // Select database
-    await connection.execute(`USE ${dbName}`);
+    await connection.query(`USE ${dbName}`);
 
-    // Create users table
     console.log('Creating users table...');
-    await connection.execute(`
+    await connection.query(`
       CREATE TABLE IF NOT EXISTS users (
         id INT PRIMARY KEY AUTO_INCREMENT,
         email VARCHAR(255) UNIQUE NOT NULL,
@@ -33,9 +30,8 @@ const createDatabase = async () => {
       )
     `);
 
-    // Create devices table
     console.log('Creating devices table...');
-    await connection.execute(`
+    await connection.query(`
       CREATE TABLE IF NOT EXISTS devices (
         id INT PRIMARY KEY AUTO_INCREMENT,
         device_id VARCHAR(100) UNIQUE NOT NULL,
@@ -45,21 +41,32 @@ const createDatabase = async () => {
       )
     `);
 
-    // Create device_data table
     console.log('Creating device_data table...');
-    await connection.execute(`
+    await connection.query(`
       CREATE TABLE IF NOT EXISTS device_data (
         id INT PRIMARY KEY AUTO_INCREMENT,
         device_id VARCHAR(100),
         data_type VARCHAR(100),
         value FLOAT,
         mqtt_topic VARCHAR(255),
+        sensor_name VARCHAR(255),
+        unit VARCHAR(50),
         received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (device_id) REFERENCES devices(device_id),
         INDEX idx_device_id (device_id),
         INDEX idx_received_at (received_at)
       )
     `);
+
+    const [sensorColumn] = await connection.query("SHOW COLUMNS FROM device_data LIKE 'sensor_name'");
+    if (sensorColumn.length === 0) {
+      await connection.query('ALTER TABLE device_data ADD COLUMN sensor_name VARCHAR(255) AFTER mqtt_topic');
+    }
+
+    const [unitColumn] = await connection.query("SHOW COLUMNS FROM device_data LIKE 'unit'");
+    if (unitColumn.length === 0) {
+      await connection.query('ALTER TABLE device_data ADD COLUMN unit VARCHAR(50) AFTER sensor_name');
+    }
 
     console.log('✅ Database setup complete!');
     await connection.end();

@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import DashboardScreen from '../screens/DashboardScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import HistoryScreen from '../screens/HistoryScreen';
 import { colors, typography } from '../utils/theme';
 
 const Stack = createNativeStackNavigator();
@@ -38,6 +39,17 @@ const AppNavigator: React.FC = () => {
           tabBarLabel: 'Dashboard',
           tabBarIcon: ({ color }) => (
             <Text style={{ fontSize: 24, color }}>📊</Text>
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="HistoryTab"
+        component={HistoryScreen}
+        options={{
+          title: 'History',
+          tabBarLabel: 'History',
+          tabBarIcon: ({ color }) => (
+            <Text style={{ fontSize: 24, color }}>🕘</Text>
           ),
         }}
       />
