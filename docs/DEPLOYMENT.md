@@ -176,6 +176,9 @@ GitHub repository Actions secrets before enabling it:
 
 - `HOSTINGER_FTP_SERVER`: the FTP host shown in Hostinger.
 - `HOSTINGER_FTP_USERNAME` and `HOSTINGER_FTP_PASSWORD`: an FTP account for this site.
+- `HOSTINGER_SERVER_DIR`: the website document root from Hostinger's FTP screen.
+  For the shown account, set it to `public_html/` (include the trailing slash;
+  use the exact domain-specific directory if Hostinger shows a different one).
 
 For the Hostinger FTP account shown in the setup example, its “Folder to upload
 files” is already `public_html`. The workflow uploads to that FTP account's root
