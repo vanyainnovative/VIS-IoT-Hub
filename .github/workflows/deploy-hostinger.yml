@@ -43,12 +43,10 @@ jobs:
           FTP_SERVER: ${{ secrets.HOSTINGER_FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.HOSTINGER_FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.HOSTINGER_FTP_PASSWORD }}
-          SERVER_DIR: ${{ secrets.HOSTINGER_SERVER_DIR }}
         run: |
           test -n "$FTP_SERVER" || { echo "Missing HOSTINGER_FTP_SERVER secret"; exit 1; }
           test -n "$FTP_USERNAME" || { echo "Missing HOSTINGER_FTP_USERNAME secret"; exit 1; }
           test -n "$FTP_PASSWORD" || { echo "Missing HOSTINGER_FTP_PASSWORD secret"; exit 1; }
-          test -n "$SERVER_DIR" || { echo "Missing HOSTINGER_SERVER_DIR secret"; exit 1; }
 
       - name: Upload built site to Hostinger over FTPS
         uses: SamKirkland/FTP-Deploy-Action@v4.3.6
@@ -59,4 +57,4 @@ jobs:
           protocol: ftps
           port: 21
           local-dir: app/web-build/
-          server-dir: ${{ secrets.HOSTINGER_SERVER_DIR }}
+          server-dir: ./

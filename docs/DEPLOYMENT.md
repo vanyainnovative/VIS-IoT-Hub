@@ -171,18 +171,15 @@ npm run build:web
 
 This repository includes a GitHub Actions workflow at
 `.github/workflows/deploy-hostinger.yml`. It builds the app on pushes to
-`develop` and uploads `app/web-build/` to Hostinger over FTPS. Configure these
-GitHub repository Actions secrets before enabling it:
+`develop` and uploads `app/web-build/` over FTPS. The Hostinger FTP account shown
+in the provided settings is scoped to `public_html`, so the workflow targets the
+FTP login root (`./`). Configure these GitHub repository Actions secrets:
 
-- `HOSTINGER_FTP_SERVER`: the FTP host shown in Hostinger.
-- `HOSTINGER_FTP_USERNAME` and `HOSTINGER_FTP_PASSWORD`: an FTP account for this site.
-- `HOSTINGER_SERVER_DIR`: the website document root from Hostinger's FTP screen.
-  For the shown account, set it to `public_html/` (include the trailing slash;
-  use the exact domain-specific directory if Hostinger shows a different one).
+- `HOSTINGER_FTP_SERVER`: the FTP host shown in Hostinger, hostname only (no `ftp://`).
+- `HOSTINGER_FTP_USERNAME` and `HOSTINGER_FTP_PASSWORD`: the FTP account credentials.
 
-For the Hostinger FTP account shown in the setup example, its “Folder to upload
-files” is already `public_html`. The workflow uploads to that FTP account's root
-(`./`); do not append another `public_html` directory.
+No `HOSTINGER_SERVER_DIR` secret is used; the FTP account's configured folder is
+already `public_html`.
 
 Optionally configure repository Actions variables `EXPO_PUBLIC_API_URL` and
 `EXPO_PUBLIC_WS_URL` to the public backend URL. If the backend is reverse-proxied
