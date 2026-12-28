@@ -57,5 +57,5 @@ jobs:
           protocol: ftps
           port: 21
           local-dir: app/web-build/
-          # Hostinger FTP root contains public_html; target it explicitly.
-          server-dir: /public_html/
+          # The FTP account is restricted to its public_html upload folder.
+          server-dir: ./
