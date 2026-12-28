@@ -53,7 +53,23 @@ router.get('/history', authMiddleware, async (req, res) => {
 router.get('/', authMiddleware, async (req, res) => {
   try {
     const [devices] = await db.execute(`
-      SELECT 
+      WITH ranked_readings AS (
+        SELECT
+          id,
+          device_id,
+          data_type,
+          value,
+          mqtt_topic,
+          sensor_name,
+          unit,
+          received_at,
+          ROW_NUMBER() OVER (
+            PARTITION BY device_id, data_type
+            ORDER BY received_at DESC, id DESC
+          ) AS rn
+        FROM device_data
+      )
+      SELECT
         device_id,
         data_type,
         value,
@@ -61,12 +77,8 @@ router.get('/', authMiddleware, async (req, res) => {
         sensor_name,
         unit,
         received_at
-      FROM device_data
-      WHERE (device_id, received_at) IN (
-        SELECT device_id, MAX(received_at)
-        FROM device_data
-        GROUP BY device_id, data_type
-      )
+      FROM ranked_readings
+      WHERE rn = 1
       ORDER BY device_id, data_type
     `);
 

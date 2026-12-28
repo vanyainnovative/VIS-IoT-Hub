@@ -17,6 +17,7 @@ export interface DeviceUpdate {
   deviceId: string;
   dataType: string;
   value: number;
+  mqttTopic: string;
   sensorName?: string;
   unit?: string;
   timestamp: string;

@@ -117,6 +117,7 @@ const start = () => {
           deviceId,
           dataType,
           value: Number(value),
+          mqttTopic: topic,
           sensorName,
           unit,
           timestamp: (payload && payload.timestamp) || new Date().toISOString()

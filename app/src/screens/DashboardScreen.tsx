@@ -14,6 +14,7 @@ import { Device } from '../types';
 import { colors, spacing, typography } from '../utils/theme';
 import { getErrorMessage } from '../utils/errors';
 import { getItemAsync, setItemAsync } from '../services/storage';
+import { useSocket } from '../hooks/useSocket';
 
 const ENABLED_DEVICES_KEY = 'enabled_device_ids';
 const POWERED_DEVICES_KEY = 'powered_device_ids';
@@ -21,6 +22,7 @@ const DEFAULT_ENABLED_DEVICES = ['bbb001'];
 const DEFAULT_POWERED_DEVICES = ['bbb001'];
 
 const DashboardScreen: React.FC = () => {
+  const { subscribeToDeviceUpdates } = useSocket();
   const [devices, setDevices] = useState<Device[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -61,6 +63,34 @@ const DashboardScreen: React.FC = () => {
 
     return () => clearInterval(intervalId);
   }, []);
+
+  useEffect(() => {
+    return subscribeToDeviceUpdates((update) => {
+      setDevices((currentDevices) => {
+        const existingDeviceIndex = currentDevices.findIndex(
+          (device) => device.device_id === update.deviceId && device.data_type === update.dataType
+        );
+        const existingDevice = currentDevices[existingDeviceIndex];
+        const updatedDevice: Device = {
+          device_id: update.deviceId,
+          data_type: update.dataType,
+          value: update.value,
+          mqtt_topic: update.mqttTopic,
+          sensor_name: update.sensorName ?? existingDevice?.sensor_name,
+          unit: update.unit ?? existingDevice?.unit,
+          received_at: update.timestamp,
+        };
+
+        if (existingDeviceIndex === -1) {
+          return [...currentDevices, updatedDevice];
+        }
+
+        return currentDevices.map((device, index) =>
+          index === existingDeviceIndex ? updatedDevice : device
+        );
+      });
+    });
+  }, [subscribeToDeviceUpdates]);
 
   const fetchDevices = async () => {
     try {
