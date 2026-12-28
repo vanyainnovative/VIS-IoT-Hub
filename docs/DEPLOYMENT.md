@@ -177,8 +177,10 @@ configured by `HOSTINGER_SERVER_DIR`. For the temporary website, Hostinger sugge
 
 - `HOSTINGER_FTP_SERVER`: the FTP host shown in Hostinger, hostname only (no `ftp://`).
 - `HOSTINGER_FTP_USERNAME` and `HOSTINGER_FTP_PASSWORD`: the FTP account credentials.
-- `HOSTINGER_SERVER_DIR`: the destination directory for the temporary domain,
-  such as `domains/springgreen-dove-921011.hostingersite.com/public_html/`.
+
+The workflow currently targets:
+`domains/springgreen-dove-921011.hostingersite.com/public_html/`. The trailing
+slash is required by the FTP deployment action.
 
 Optionally configure repository Actions variables `EXPO_PUBLIC_API_URL` and
 `EXPO_PUBLIC_WS_URL` to the public backend URL. If the backend is reverse-proxied
