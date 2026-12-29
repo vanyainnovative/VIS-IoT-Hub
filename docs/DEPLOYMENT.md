@@ -177,7 +177,7 @@ configured by `HOSTINGER_SERVER_DIR`. For the temporary website, Hostinger sugge
 
 - `HOSTINGER_FTP_SERVER`: the FTP host shown in Hostinger, hostname only (no `ftp://`).
 - `HOSTINGER_FTP_USERNAME` and `HOSTINGER_FTP_PASSWORD`: the FTP account credentials.
-- `HOSTINGER_SERVER_DIR`: the target document-root path, including a trailing slash.
+- `HOSTINGER_SERVER_DIR`: the target document-root path. The workflow adds the trailing slash required by the FTP deployment action.
 
 The workflow currently targets:
 `domains/springgreen-dove-921011.hostingersite.com/public_html/`. The trailing
