@@ -5,6 +5,7 @@ const mqttConfig = require('../config/mqtt');
 
 let client;
 let connectionState = 'disconnected';
+let latestLogId = 0;
 const VFD_TOPIC = 'bhaskar/BBB001/vfd';
 const VFD_ACK_TOPIC = 'bhaskar/BBB001/vfd/ack';
 
@@ -19,22 +20,10 @@ const emitStatus = () => {
   }
 };
 
-const storeMqttLog = async (direction, topic, rawPayload) => {
-  const [result] = await db.execute(
-    'INSERT INTO mqtt_message_logs (direction, mqtt_topic, raw_payload) VALUES (?, ?, ?)',
-    [direction, topic, rawPayload]
-  );
-  await db.execute(`
-    DELETE FROM mqtt_message_logs
-    WHERE id NOT IN (
-      SELECT id FROM (
-        SELECT id FROM mqtt_message_logs ORDER BY id DESC LIMIT 500
-      ) AS latest_messages
-    )
-  `);
-
+const storeMqttLog = (direction, topic, rawPayload) => {
+  latestLogId = Math.max(Date.now() * 1000, latestLogId + 1);
   const entry = {
-    id: result.insertId,
+    id: latestLogId,
     direction,
     topic,
     rawPayload,
@@ -43,6 +32,26 @@ const storeMqttLog = async (direction, topic, rawPayload) => {
   if (global.io) {
     global.io.emit('mqtt_log', entry);
   }
+
+  void (async () => {
+    try {
+      await db.execute(
+        'INSERT INTO mqtt_message_logs (direction, mqtt_topic, raw_payload) VALUES (?, ?, ?)',
+        [direction, topic, rawPayload]
+      );
+      await db.execute(`
+        DELETE FROM mqtt_message_logs
+        WHERE id NOT IN (
+          SELECT id FROM (
+            SELECT id FROM mqtt_message_logs ORDER BY id DESC LIMIT 500
+          ) AS latest_messages
+        )
+      `);
+    } catch (error) {
+      logger.error('Failed to persist MQTT message log:', error.message);
+    }
+  })();
+
   return entry;
 };
 
@@ -129,11 +138,7 @@ const start = () => {
   activeClient.on('message', async (topic, message) => {
     if (client !== activeClient) return;
     const rawPayload = message.toString();
-    try {
-      await storeMqttLog('received', topic, rawPayload);
-    } catch (error) {
-      logger.error('Failed to store incoming MQTT message log:', error.message);
-    }
+    storeMqttLog('received', topic, rawPayload);
 
     if (topic === VFD_ACK_TOPIC) {
       logger.info(`MQTT acknowledgement received on ${topic} (${message.length} bytes)`);
@@ -254,7 +259,7 @@ const publish = (topic, message) => {
 
   const rawPayload = typeof message === 'string' ? message : JSON.stringify(message);
   return new Promise((resolve, reject) => {
-    activeClient.publish(topic, rawPayload, async (publishError) => {
+    activeClient.publish(topic, rawPayload, (publishError) => {
       if (publishError) {
         logger.error('MQTT publish failed:', publishError.message);
         reject(publishError);
@@ -262,12 +267,7 @@ const publish = (topic, message) => {
       }
 
       logger.debug(`Published to ${topic}:`, message);
-      try {
-        resolve(await storeMqttLog('sent', topic, rawPayload));
-      } catch (error) {
-        logger.error('MQTT publish succeeded but its log could not be stored:', error.message);
-        reject(error);
-      }
+      resolve(storeMqttLog('sent', topic, rawPayload));
     });
   });
 };
