@@ -98,6 +98,20 @@ app/
 - Pull-to-refresh functionality
 - Error handling
 
+### Hub
+- Shows the Hub MQTT broker connection controls before the device card
+- Displays VFD telemetry received on `bhaskar/BBB001/vfd`
+- Shows each header byte and register's name and value from the JSON frame
+- The device is Online when a VFD payload arrived within the last 5 minutes, Telemetry stale when it is older, and No telemetry before the first payload
+- Send publishes the configured frame (five header bytes `0x00`, registers 0-2 `0x0001`, and registers 3-9 `0x0000`) to `vis/BBB001/vfd/command`; it does not forward telemetry
+- Connect/Disconnect controls the backend MQTT broker for the whole app; this is separate from telemetry freshness
+
+### Logs
+- Shows received MQTT messages and successfully published outbound messages live
+- Does not load saved message history from the database when opened
+- Shows the exact topic and payload when a message tile is opened
+- Keeps the latest 500 live messages for the current screen session
+
 ### Settings Screen
 - View user profile
 - App information

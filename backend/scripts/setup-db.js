@@ -58,6 +58,26 @@ const createDatabase = async () => {
       )
     `);
 
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS mqtt_payloads (
+        mqtt_topic VARCHAR(255) PRIMARY KEY,
+        raw_payload LONGTEXT NOT NULL,
+        received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          ON UPDATE CURRENT_TIMESTAMP
+      )
+    `);
+
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS mqtt_message_logs (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        direction VARCHAR(8) NOT NULL,
+        mqtt_topic VARCHAR(255) NOT NULL,
+        raw_payload LONGTEXT NOT NULL,
+        received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_mqtt_message_logs_received_at (received_at, id)
+      )
+    `);
+
     const [sensorColumn] = await connection.query("SHOW COLUMNS FROM device_data LIKE 'sensor_name'");
     if (sensorColumn.length === 0) {
       await connection.query('ALTER TABLE device_data ADD COLUMN sensor_name VARCHAR(255) AFTER mqtt_topic');

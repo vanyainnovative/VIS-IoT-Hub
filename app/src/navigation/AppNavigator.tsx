@@ -2,6 +2,8 @@ import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import DashboardScreen from '../screens/DashboardScreen';
+import HubScreen from '../screens/HubScreen';
+import LogsScreen from '../screens/LogsScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import HistoryScreen from '../screens/HistoryScreen';
 import { colors, typography } from '../utils/theme';
@@ -24,6 +26,7 @@ const DashboardStack: React.FC = () => {
 const AppNavigator: React.FC = () => {
   return (
     <Tab.Navigator
+      initialRouteName="HubTab"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
@@ -37,8 +40,31 @@ const AppNavigator: React.FC = () => {
         options={{
           title: 'Dashboard',
           tabBarLabel: 'Dashboard',
+          tabBarButton: () => null,
           tabBarIcon: ({ color }) => (
             <Text style={{ fontSize: 24, color }}>📊</Text>
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="HubTab"
+        component={HubScreen}
+        options={{
+          title: 'Hub',
+          tabBarLabel: 'Hub',
+          tabBarIcon: ({ color }) => (
+            <Text style={{ fontSize: 24, color }}>📡</Text>
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="LogsTab"
+        component={LogsScreen}
+        options={{
+          title: 'Logs',
+          tabBarLabel: 'Logs',
+          tabBarIcon: ({ color }) => (
+            <Text style={{ fontSize: 24, color }}>📜</Text>
           ),
         }}
       />
@@ -48,6 +74,7 @@ const AppNavigator: React.FC = () => {
         options={{
           title: 'History',
           tabBarLabel: 'History',
+          tabBarButton: () => null,
           tabBarIcon: ({ color }) => (
             <Text style={{ fontSize: 24, color }}>🕘</Text>
           ),

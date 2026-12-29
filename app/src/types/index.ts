@@ -23,6 +23,25 @@ export interface DeviceUpdate {
   timestamp: string;
 }
 
+export interface MqttPayloadUpdate {
+  topic: string;
+  rawPayload: string;
+  receivedAt: string;
+}
+
+export interface MqttMessageLog {
+  id: number;
+  direction: 'received' | 'sent';
+  topic: string;
+  rawPayload: string;
+  receivedAt: string;
+}
+
+export interface MqttConnectionStatus {
+  state: 'connecting' | 'connected' | 'disconnected';
+  connected: boolean;
+}
+
 export interface AuthState {
   isLoading: boolean;
   isSignedIn: boolean;

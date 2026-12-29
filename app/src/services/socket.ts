@@ -1,6 +1,11 @@
 import io, { Socket } from 'socket.io-client';
 import { WS_URL } from '../utils/constants';
-import { DeviceUpdate } from '../types';
+import {
+  DeviceUpdate,
+  MqttConnectionStatus,
+  MqttMessageLog,
+  MqttPayloadUpdate,
+} from '../types';
 
 let socket: Socket | null = null;
 
@@ -61,6 +66,54 @@ export const onDeviceUpdate = (callback: (data: DeviceUpdate) => void): (() => v
 
   return () => {
     s.off('device_update', handleDeviceUpdate);
+  };
+};
+
+export const onMqttPayload = (
+  callback: (data: MqttPayloadUpdate) => void
+): (() => void) => {
+  const s = getSocket();
+  connectSocket();
+
+  s.on('mqtt_payload', callback);
+
+  return () => {
+    s.off('mqtt_payload', callback);
+  };
+};
+
+export const onMqttStatus = (
+  callback: (data: MqttConnectionStatus) => void
+): (() => void) => {
+  const s = getSocket();
+  connectSocket();
+
+  s.on('mqtt_status', callback);
+
+  return () => {
+    s.off('mqtt_status', callback);
+  };
+};
+
+export const onMqttLog = (callback: (data: MqttMessageLog) => void): (() => void) => {
+  const s = getSocket();
+  connectSocket();
+
+  s.on('mqtt_log', callback);
+
+  return () => {
+    s.off('mqtt_log', callback);
+  };
+};
+
+export const onMqttLogsCleared = (callback: () => void): (() => void) => {
+  const s = getSocket();
+  connectSocket();
+
+  s.on('mqtt_logs_cleared', callback);
+
+  return () => {
+    s.off('mqtt_logs_cleared', callback);
   };
 };
 

@@ -88,17 +88,17 @@ Authorization: Bearer <token>
 ```json
 [
   {
-    "device_id": "sensor-001",
+    "device_id": "device-001",
     "data_type": "temperature",
     "value": 25.5,
-    "mqtt_topic": "iot/devices/sensor-001/temperature",
+    "mqtt_topic": "iot/devices/device-001/temperature",
     "received_at": "2026-07-22T10:30:00.000Z"
   },
   {
-    "device_id": "sensor-001",
+    "device_id": "device-001",
     "data_type": "humidity",
     "value": 60.2,
-    "mqtt_topic": "iot/devices/sensor-001/humidity",
+    "mqtt_topic": "iot/devices/device-001/humidity",
     "received_at": "2026-07-22T10:30:00.000Z"
   }
 ]
@@ -110,7 +110,7 @@ Authorization: Bearer <token>
 **GET** `/devices/:deviceId`
 
 **Parameters:**
-- `deviceId` (string, required) - Device ID (e.g., "sensor-001")
+- `deviceId` (string, required) - Device ID (e.g., "device-001")
 
 **Headers:**
 ```
@@ -121,23 +121,45 @@ Authorization: Bearer <token>
 ```json
 [
   {
-    "device_id": "sensor-001",
+    "device_id": "device-001",
     "data_type": "temperature",
     "value": 25.5,
-    "mqtt_topic": "iot/devices/sensor-001/temperature",
+    "mqtt_topic": "iot/devices/device-001/temperature",
     "received_at": "2026-07-22T10:30:00.000Z"
   },
   {
-    "device_id": "sensor-001",
+    "device_id": "device-001",
     "data_type": "temperature",
     "value": 24.8,
-    "mqtt_topic": "iot/devices/sensor-001/temperature",
+    "mqtt_topic": "iot/devices/device-001/temperature",
     "received_at": "2026-07-22T10:25:00.000Z"
   }
 ]
 ```
 
 Returns last 100 readings ordered by most recent.
+
+---
+
+### Send the current VFD payload
+**POST** `/devices/mqtt/command`
+
+Publishes the configured Vanya command frame (serialized as a JSON string) to `vis/BBB001/vfd/command`. It does not forward the latest telemetry frame.
+
+**Request:**
+```json
+{
+  "rawPayload": "<JSON-stringified configured command frame>"
+}
+```
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "topic": "vis/BBB001/vfd/command"
+}
+```
 
 ---
 
@@ -158,7 +180,7 @@ socket.on('connect', () => {
 **Payload:**
 ```json
 {
-  "deviceId": "sensor-001",
+  "deviceId": "device-001",
   "dataType": "temperature",
   "value": 25.5,
   "timestamp": "2026-07-22T10:30:00.000Z"

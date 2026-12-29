@@ -5,6 +5,7 @@ const authMiddleware = require('../middleware/authMiddleware');
 const mqttService = require('../services/mqttService');
 
 const router = express.Router();
+const VFD_COMMAND_TOPIC = 'vis/BBB001/vfd/command';
 
 // Get historical readings filtered by device, data type, and time window
 router.get('/history', authMiddleware, async (req, res) => {
@@ -46,6 +47,96 @@ router.get('/history', authMiddleware, async (req, res) => {
   } catch (error) {
     logger.error('Get history error:', error.message);
     res.status(500).json({ error: 'Failed to fetch reading history' });
+  }
+});
+
+// Get the latest raw MQTT frame for a topic
+router.get('/mqtt-payload', authMiddleware, async (req, res) => {
+  try {
+    const topic = typeof req.query.topic === 'string' ? req.query.topic : '';
+    if (!topic) {
+      return res.status(400).json({ error: 'MQTT topic is required' });
+    }
+
+    const [rows] = await db.execute(
+      'SELECT mqtt_topic, raw_payload, received_at FROM mqtt_payloads WHERE mqtt_topic = ?',
+      [topic]
+    );
+
+    if (rows.length === 0) {
+      return res.json({ topic, rawPayload: null, receivedAt: null });
+    }
+
+    res.json({
+      topic: rows[0].mqtt_topic,
+      rawPayload: rows[0].raw_payload,
+      receivedAt: rows[0].received_at,
+    });
+  } catch (error) {
+    logger.error('Get MQTT payload error:', error.message);
+    res.status(500).json({ error: 'Failed to fetch MQTT payload' });
+  }
+});
+
+router.get('/mqtt/status', authMiddleware, (req, res) => {
+  res.json(mqttService.getStatus());
+});
+
+router.post('/mqtt/connect', authMiddleware, (req, res) => {
+  res.json(mqttService.start());
+});
+
+router.post('/mqtt/disconnect', authMiddleware, (req, res) => {
+  res.json(mqttService.stop());
+});
+
+router.post('/mqtt/command', authMiddleware, async (req, res) => {
+  const rawPayload = req.body?.rawPayload;
+  if (typeof rawPayload !== 'string' || rawPayload.trim().length === 0) {
+    return res.status(400).json({ error: 'A VFD payload is required' });
+  }
+
+  try {
+    await mqttService.publish(VFD_COMMAND_TOPIC, rawPayload);
+    res.json({ success: true, topic: VFD_COMMAND_TOPIC });
+  } catch (error) {
+    logger.error('Send VFD command error:', error.message);
+    res.status(500).json({ error: 'Failed to send VFD command' });
+  }
+});
+
+router.get('/mqtt-logs', authMiddleware, async (req, res) => {
+  try {
+    const [logs] = await db.execute(`
+      SELECT id, direction, mqtt_topic, raw_payload, received_at
+      FROM mqtt_message_logs
+      ORDER BY id DESC
+      LIMIT 500
+    `);
+
+    res.json(logs.map((log) => ({
+      id: log.id,
+      direction: log.direction,
+      topic: log.mqtt_topic,
+      rawPayload: log.raw_payload,
+      receivedAt: log.received_at,
+    })));
+  } catch (error) {
+    logger.error('Get MQTT logs error:', error.message);
+    res.status(500).json({ error: 'Failed to fetch MQTT logs' });
+  }
+});
+
+router.delete('/mqtt-logs', authMiddleware, async (req, res) => {
+  try {
+    await db.execute('DELETE FROM mqtt_message_logs');
+    if (global.io) {
+      global.io.emit('mqtt_logs_cleared');
+    }
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('Clear MQTT logs error:', error.message);
+    res.status(500).json({ error: 'Failed to clear MQTT logs' });
   }
 });
 
@@ -140,7 +231,7 @@ router.post('/:deviceId/control', authMiddleware, async (req, res) => {
       controlTopic = `iot/devices/${deviceId}/control`;
     }
 
-    mqttService.publish(controlTopic, {
+    await mqttService.publish(controlTopic, {
       device: deviceId,
       command,
       timestamp: new Date().toISOString(),

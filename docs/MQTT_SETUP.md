@@ -37,21 +37,10 @@ MQTT_PORT=1883
 
 ---
 
-## Testing
-
-### With CLI Tools
+## Verify the subscription
 ```bash
 # Subscribe to all device topics
 mosquitto_sub -h test.mosquitto.org -t "iot/devices/+/+"
-
-# Publish test message
-mosquitto_pub -h test.mosquitto.org -t "iot/devices/sensor-001/temperature" -m '{"value": 25.5}'
-```
-
-### With Mock Device
-```bash
-cd backend
-node mock-device.js
 ```
 
 ---
@@ -62,9 +51,9 @@ node mock-device.js
 iot/devices/{deviceId}/{dataType}
 
 Examples:
-  iot/devices/sensor-001/temperature  → 25.5°C
-  iot/devices/sensor-001/humidity     → 60%
-  iot/devices/light-001/brightness    → 85%
+  iot/devices/{deviceId}/temperature
+  iot/devices/{deviceId}/humidity
+  iot/devices/{deviceId}/brightness
 ```
 
 ---

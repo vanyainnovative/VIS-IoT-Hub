@@ -23,6 +23,7 @@ const seedDatabase = async () => {
       ['admin@example.com', passwordHash]
     );
 
+    /*
     console.log('Creating sample devices...');
     const devices = [
       ['sensor-001', 'Living Room Temperature', 'temperature'],
@@ -42,6 +43,7 @@ const seedDatabase = async () => {
       'INSERT IGNORE INTO device_data (device_id, data_type, value, mqtt_topic) VALUES (?, ?, ?, ?)',
       ['sensor-001', 'temperature', 23.5, 'iot/devices/sensor-001/temperature']
     );
+    */
 
     console.log('✅ Database seeding complete!');
     console.log('Default credentials:');

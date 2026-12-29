@@ -55,49 +55,8 @@ void publishSensorData() {
   char buffer[256];
   serializeJson(doc, buffer);
   
-  client.publish("iot/devices/sensor-001/temperature", buffer);
+  client.publish("iot/devices/YOUR_DEVICE_ID/temperature", buffer);
 }
 ```
-
----
-
-## Python Example (Raspberry Pi)
-
-```python
-import paho.mqtt.client as mqtt
-import json
-import time
-import random
-from datetime import datetime
-
-broker = "test.mosquitto.org"
-device_id = "sensor-001"
-
-client = mqtt.Client()
-client.connect(broker, 1883, 60)
-client.loop_start()
-
-while True:
-    temp = round(random.uniform(20, 30), 2)
-    humidity = round(random.uniform(40, 80), 2)
-    
-    payload = {
-        "value": temp,
-        "timestamp": datetime.now().isoformat()
-    }
-    
-    client.publish(
-        f"iot/devices/{device_id}/temperature",
-        json.dumps(payload)
-    )
-    
-    time.sleep(5)
-```
-
----
-
-## Testing Without Device
-
-See Mock Device section in backend README
 
 ---

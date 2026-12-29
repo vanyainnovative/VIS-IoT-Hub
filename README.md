@@ -50,14 +50,6 @@ npm start
 # Press 'w' for web, 'i' for iOS, 'a' for Android
 ```
 
-### 3. Test with Mock Device (New Terminal)
-```bash
-cd backend
-node mock-device.js
-```
-
-Watch the dashboard update in real-time! 🎉
-
 ---
 
 ## Architecture
@@ -116,7 +108,6 @@ VIS-IoT-Hub/
 │   │   ├── middleware/            # Auth, error handling
 │   │   └── utils/                 # Logger
 │   ├── scripts/                   # Database setup & seeding
-│   ├── mock-device.js             # Mock IoT device for testing ✅
 │   ├── package.json
 │   └── .env.example
 │
@@ -186,7 +177,7 @@ CREATE TABLE users (
 -- Devices
 CREATE TABLE devices (
   id INT PRIMARY KEY AUTO_INCREMENT,
-  device_id VARCHAR(100) UNIQUE NOT NULL,  -- e.g., "sensor-001"
+  device_id VARCHAR(100) UNIQUE NOT NULL,
   name VARCHAR(255),
   device_type VARCHAR(100),                 -- e.g., "temperature"
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -214,11 +205,11 @@ Devices publish to topics following this pattern:
 iot/devices/{deviceId}/{dataType}
 
 Examples:
-  iot/devices/sensor-001/temperature      → 25.5
-  iot/devices/sensor-001/humidity         → 60.0
-  iot/devices/sensor-001/pressure         → 1008.5
-  iot/devices/light-001/brightness        → 85
-  iot/devices/motion-001/detected         → true
+  iot/devices/{deviceId}/temperature
+  iot/devices/{deviceId}/humidity
+  iot/devices/{deviceId}/pressure
+  iot/devices/{deviceId}/brightness
+  iot/devices/{deviceId}/detected
 ```
 
 Payload format (JSON):
@@ -231,41 +222,13 @@ Payload format (JSON):
 
 ---
 
-## Testing Without Physical IoT Device
-
-### ✅ Method 1: Mock Device (Automatic)
-```bash
-cd backend
-node mock-device.js
-
-# Simulates: temperature, humidity, pressure
-# Publishes every 5 seconds
-```
-
-### ✅ Method 2: MyMQTT App (Manual)
-- Download from PlayStore/AppStore
-- Broker: `test.mosquitto.org` or `localhost`
-- Publish: `iot/devices/sensor-001/temperature`
-- Payload: `{"value": 25.5}`
-
-### ✅ Method 3: CLI Tools
-```bash
-# Subscribe (watch for messages)
-mosquitto_sub -h test.mosquitto.org -t "iot/devices/+/+"
-
-# Publish test message
-mosquitto_pub -h test.mosquitto.org -t "iot/devices/sensor-001/temperature" -m '{"value": 25.5}'
-```
-
----
-
 ## WebSocket Events (Real-time Updates)
 
 ### Server → Client
 ```javascript
 socket.on('device_update', (data) => {
   // {
-  //   deviceId: 'sensor-001',
+  //   deviceId: 'device-001',
   //   dataType: 'temperature',
   //   value: 25.5,
   //   timestamp: '2026-07-22T10:30:00Z'
@@ -329,15 +292,6 @@ DB_USER=root
 DB_PASSWORD=your_password
 ```
 
-### ❌ Mock device not publishing
-```bash
-# Check MQTT broker is reachable
-mosquitto_sub -h test.mosquitto.org -t "test"
-
-# Test with CLI publish
-mosquitto_pub -h test.mosquitto.org -t "test" -m "hello"
-```
-
 ### ❌ Dashboard not updating
 ```bash
 # Check WebSocket connection in browser DevTools
@@ -356,7 +310,6 @@ mosquitto_pub -h test.mosquitto.org -t "test" -m "hello"
 - [x] JWT authentication
 - [x] REST API endpoints
 - [x] WebSocket for real-time updates
-- [x] Mock device for testing
 
 ### Phase 2: React Native Frontend (Next)
 - [ ] Expo project setup
@@ -379,7 +332,6 @@ mosquitto_pub -h test.mosquitto.org -t "test" -m "hello"
 
 - [x] Backend starts
 - [x] Database initializes
-- [x] Mock device connects to MQTT
 - [x] Backend receives MQTT messages
 - [x] Data stores in MySQL
 - [ ] React Native app starts
@@ -396,7 +348,6 @@ mosquitto_pub -h test.mosquitto.org -t "test" -m "hello"
 ✅ **Real-Time** - WebSocket for instant updates (< 1 second)  
 ✅ **Scalable** - MQTT for unlimited devices  
 ✅ **Secure** - JWT auth, password hashing, HTTPS ready  
-✅ **Tested** - Mock device included for development  
 ✅ **Future Proof** - Easy to add commands, notifications, etc.  
 
 ---
