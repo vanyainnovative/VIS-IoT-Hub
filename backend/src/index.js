@@ -45,6 +45,7 @@ app.use(errorHandler);
 // WebSocket connection
 io.on('connection', (socket) => {
   logger.info(`Client connected: ${socket.id}`);
+  socket.emit('mqtt_status', mqttService.getSocketStatus());
 
   socket.on('disconnect', () => {
     logger.info(`Client disconnected: ${socket.id}`);

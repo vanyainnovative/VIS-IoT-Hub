@@ -3,12 +3,15 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import DashboardScreen from '../screens/DashboardScreen';
 import HubScreen from '../screens/HubScreen';
+import HubConnectionScreen from '../screens/HubConnectionScreen';
 import LogsScreen from '../screens/LogsScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import HistoryScreen from '../screens/HistoryScreen';
+import { HubStackParamList } from './types';
 import { colors, typography } from '../utils/theme';
 
 const Stack = createNativeStackNavigator();
+const HubStack = createNativeStackNavigator<HubStackParamList>();
 const Tab = createBottomTabNavigator();
 
 const DashboardStack: React.FC = () => {
@@ -22,6 +25,13 @@ const DashboardStack: React.FC = () => {
     </Stack.Navigator>
   );
 };
+
+const HubNavigator: React.FC = () => (
+  <HubStack.Navigator screenOptions={{ headerShown: false }}>
+    <HubStack.Screen name="HubHome" component={HubScreen} />
+    <HubStack.Screen name="HubConnection" component={HubConnectionScreen} />
+  </HubStack.Navigator>
+);
 
 const AppNavigator: React.FC = () => {
   return (
@@ -48,7 +58,7 @@ const AppNavigator: React.FC = () => {
       />
       <Tab.Screen
         name="HubTab"
-        component={HubScreen}
+        component={HubNavigator}
         options={{
           title: 'Hub',
           tabBarLabel: 'Hub',

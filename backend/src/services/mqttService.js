@@ -6,17 +6,94 @@ const mqttConfig = require('../config/mqtt');
 let client;
 let connectionState = 'disconnected';
 let latestLogId = 0;
+let connectionError = null;
+const initialBrokerUrl = new URL(mqttConfig.brokerUrl);
+let brokerConfig = {
+  host: initialBrokerUrl.hostname,
+  port: mqttConfig.port || Number(initialBrokerUrl.port) || 1883,
+  tls: initialBrokerUrl.protocol === 'mqtts:',
+  username: initialBrokerUrl.username || undefined,
+  password: initialBrokerUrl.password || undefined,
+};
 const VFD_TOPIC = 'bhaskar/BBB001/vfd';
 const VFD_ACK_TOPIC = 'bhaskar/BBB001/vfd/ack';
 
 const getStatus = () => ({
   state: connectionState,
   connected: connectionState === 'connected',
+  error: connectionError,
+  broker: {
+    host: brokerConfig.host,
+    port: brokerConfig.port,
+    tls: brokerConfig.tls,
+    credentialsConfigured: Boolean(brokerConfig.username || brokerConfig.password),
+  },
 });
+
+const getSocketStatus = () => {
+  const { state, connected, error } = getStatus();
+  return { state, connected, error };
+};
+
+const normalizeBrokerConfig = (settings) => {
+  const invalidConfig = (message) => {
+    const error = new Error(message);
+    error.statusCode = 400;
+    return error;
+  };
+
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+    throw invalidConfig('Broker settings are required');
+  }
+
+  const { host, port, tls, username, password } = settings;
+  if (typeof host !== 'string' || !host.trim()) {
+    throw invalidConfig('Broker host is required');
+  }
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) {
+    throw invalidConfig('Broker port must be an integer between 1 and 65535');
+  }
+  if (typeof tls !== 'boolean') {
+    throw invalidConfig('TLS must be enabled or disabled');
+  }
+  if (username !== undefined && typeof username !== 'string') {
+    throw invalidConfig('Broker username must be a string');
+  }
+  if (password !== undefined && typeof password !== 'string') {
+    throw invalidConfig('Broker password must be a string');
+  }
+
+  const normalizedHost = host.trim();
+  let brokerUrl;
+  try {
+    brokerUrl = new URL(`${tls ? 'mqtts' : 'mqtt'}://${normalizedHost}:${port}`);
+  } catch (_error) {
+    throw invalidConfig('Enter a valid broker hostname or IP address');
+  }
+  if ((brokerUrl.pathname && brokerUrl.pathname !== '/') || brokerUrl.search || brokerUrl.hash || brokerUrl.username || brokerUrl.password) {
+    throw invalidConfig('Enter only the broker hostname or IP address, without a URL path or credentials');
+  }
+
+  return {
+    host: brokerUrl.hostname,
+    port,
+    tls,
+    username: username?.trim() || undefined,
+    password: password || undefined,
+  };
+};
+
+const isSameBrokerConfig = (left, right) => (
+  left.host === right.host
+  && left.port === right.port
+  && left.tls === right.tls
+  && left.username === right.username
+  && left.password === right.password
+);
 
 const emitStatus = () => {
   if (global.io) {
-    global.io.emit('mqtt_status', getStatus());
+    global.io.emit('mqtt_status', getSocketStatus());
   }
 };
 
@@ -81,58 +158,90 @@ const getPayloadValue = (payload, dataType) => {
   return payload;
 };
 
-const start = () => {
-  if (client) {
+const start = (settings) => {
+  const nextBrokerConfig = settings === undefined
+    ? brokerConfig
+    : normalizeBrokerConfig(settings);
+
+  if (client && isSameBrokerConfig(nextBrokerConfig, brokerConfig) && connectionState === 'connected') {
     logger.info('MQTT service already started');
     return getStatus();
   }
 
+  if (client) {
+    stop();
+  }
+
+  brokerConfig = nextBrokerConfig;
+  connectionError = null;
   logger.info('Starting MQTT service...');
   connectionState = 'connecting';
   emitStatus();
 
-  const activeClient = mqtt.connect(mqttConfig.brokerUrl, {
-    port: mqttConfig.port,
+  const brokerUrl = `${brokerConfig.tls ? 'mqtts' : 'mqtt'}://${brokerConfig.host}`;
+  const activeClient = mqtt.connect(brokerUrl, {
+    port: brokerConfig.port,
     clientId: mqttConfig.clientId,
     keepalive: mqttConfig.keepalive,
-    reconnectPeriod: 1000,
+    reconnectPeriod: 5000,
     connectTimeout: mqttConfig.connectTimeout,
     clean: true,
     protocolVersion: 4,
+    ...(brokerConfig.username ? { username: brokerConfig.username } : {}),
+    ...(brokerConfig.password ? { password: brokerConfig.password } : {}),
   });
   client = activeClient;
+  let hasConnected = false;
 
   activeClient.on('connect', () => {
     if (client !== activeClient) return;
+    hasConnected = true;
     connectionState = 'connected';
+    connectionError = null;
     emitStatus();
-    logger.info(`✅ Connected to MQTT broker: ${mqttConfig.brokerUrl}`);
+    logger.info(`✅ Connected to MQTT broker: ${brokerUrl}:${brokerConfig.port}`);
 
     const topics = ['iot/devices/+/+', VFD_TOPIC, VFD_ACK_TOPIC];
     activeClient.subscribe(topics, (error) => {
       if (error) {
+        connectionError = `Connected, but failed to subscribe: ${error.message}`;
+        emitStatus();
         logger.error('❌ Failed to subscribe:', error);
       } else {
+        connectionError = null;
+        emitStatus();
         logger.info(`✅ Subscribed to: ${topics.join(', ')}`);
       }
     });
   });
 
   activeClient.on('error', (error) => {
+    if (client !== activeClient) return;
+    connectionError = error.message;
+    if (!activeClient.connected) {
+      connectionState = hasConnected ? 'reconnecting' : 'error';
+      if (!hasConnected) {
+        client = null;
+        activeClient.end(true);
+      }
+    }
+    emitStatus();
     logger.error('❌ MQTT Connection Error:', error.message);
   });
 
   activeClient.on('reconnect', () => {
     if (client !== activeClient) return;
-    connectionState = 'connecting';
+    connectionState = 'reconnecting';
     emitStatus();
     logger.warn('⚠️ MQTT Reconnecting...');
   });
 
   activeClient.on('close', () => {
     if (client !== activeClient) return;
-    connectionState = 'connecting';
-    emitStatus();
+    if (connectionState === 'connected' || connectionState === 'connecting') {
+      connectionState = 'reconnecting';
+      emitStatus();
+    }
   });
 
   activeClient.on('message', async (topic, message) => {
@@ -168,6 +277,12 @@ const start = () => {
       );
 
       if (topic === VFD_TOPIC || isStructuredFrame) {
+        const receivedAt = new Date().toISOString();
+        if (global.io) {
+          global.io.emit('mqtt_payload', { topic, rawPayload, receivedAt });
+        }
+
+        logger.info(`MQTT payload received on ${topic} (${message.length} bytes)`);
         await db.execute(`
           INSERT INTO mqtt_payloads (mqtt_topic, raw_payload, received_at)
           VALUES (?, ?, NOW())
@@ -176,12 +291,6 @@ const start = () => {
             received_at = NOW()
         `, [topic, rawPayload]);
 
-        const receivedAt = new Date().toISOString();
-        if (global.io) {
-          global.io.emit('mqtt_payload', { topic, rawPayload, receivedAt });
-        }
-
-        logger.info(`MQTT payload received on ${topic} (${message.length} bytes)`);
         return;
       }
 
@@ -242,6 +351,7 @@ const stop = () => {
   const activeClient = client;
   client = null;
   connectionState = 'disconnected';
+  connectionError = null;
   if (activeClient) {
     activeClient.end(true);
   }
@@ -277,5 +387,6 @@ module.exports = {
   stop,
   publish,
   getStatus,
+  getSocketStatus,
   getClient: () => client
 };

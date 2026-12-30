@@ -99,12 +99,15 @@ app/
 - Error handling
 
 ### Hub
-- Shows the Hub MQTT broker connection controls before the device card
+- Shows a compact Hub connection status row that opens a separate connection screen
+- Provides quick-select public MQTT presets for `test.mosquitto.org:8883` with TLS and `broker.hivemq.com:1883` without TLS, plus custom host, port, TLS, and optional credentials
+- Broker settings apply to all users of the backend and reset when it restarts; public unencrypted brokers are for testing only, not production VFD commands
+- Shows connecting, connected, reconnecting, disconnected, and failed states with appropriate actions and broker errors
 - Displays VFD telemetry received on `bhaskar/BBB001/vfd`
-- Shows each header byte and register's name and value from the JSON frame
+- Shows each header byte and register's name and value from the JSON frame in independently collapsible sections; the receive time is displayed locally
 - The device is Online when a VFD payload arrived within the last 5 minutes, Telemetry stale when it is older, and No telemetry before the first payload
-- Send publishes the configured frame (five header bytes `0x00`, registers 0-2 `0x0001`, and registers 3-9 `0x0000`) to `vis/BBB001/vfd/command`; it does not forward telemetry
-- Connect/Disconnect controls the backend MQTT broker for the whole app; this is separate from telemetry freshness
+- Send publishes the configured frame (five header bytes `0x00`, registers 0-2 `0x0001`, and registers 3-9 `0x0000` by default) to `vis/BBB001/vfd/command`; it does not forward telemetry
+- Connect/Disconnect controls the backend MQTT broker for the whole app; credentials are sent to and kept only in backend memory, separate from telemetry freshness
 
 ### Logs
 - Shows received MQTT messages and successfully published outbound messages live

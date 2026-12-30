@@ -4,47 +4,36 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import api from '../services/api';
 import { useSocket } from '../hooks/useSocket';
 import { MqttConnectionStatus, MqttPayloadUpdate } from '../types';
+import { HubStackParamList } from '../navigation/types';
 import { colors, spacing, typography } from '../utils/theme';
 import { formatTime } from '../utils/helpers';
+import { createInitialMqttStatus, getMqttConnectionLabel, normalizeMqttStatus } from '../utils/mqttStatus';
 
 const VFD_TOPIC = 'bhaskar/BBB001/vfd';
 const VFD_COMMAND_TOPIC = 'vis/BBB001/vfd/command';
+const VFD_HEADER_BYTE_COUNT = 5;
+const VFD_REGISTER_COUNT = 10;
 const TELEMETRY_STALE_AFTER_MS = 5 * 60 * 1000;
 const STATUS_REFRESH_INTERVAL_MS = 15 * 1000;
-const VFD_COMMAND_PAYLOAD = {
-  frame_info: {
-    header_size_bytes: 5,
-    register_count: 10,
-    register_width_bits: 16,
-    total_size_bytes: 25,
-    endianness: 'big-endian',
-  },
-  header: [
-    { byte_index: 0, name: 'ID_BYTE_0', value: '0x00' },
-    { byte_index: 1, name: 'ID_BYTE_1', value: '0x00' },
-    { byte_index: 2, name: 'ID_BYTE_2', value: '0x00' },
-    { byte_index: 3, name: 'ID_BYTE_3', value: '0x00' },
-    { byte_index: 4, name: 'ID_BYTE_4', value: '0x00' },
-  ],
-  registers: [
-    { index: 0, name: 'REG_0', byte_offset: 5, value: '0x0001' },
-    { index: 1, name: 'REG_1', byte_offset: 7, value: '0x0001' },
-    { index: 2, name: 'REG_2', byte_offset: 9, value: '0x0001' },
-    { index: 3, name: 'REG_3', byte_offset: 11, value: '0x0000' },
-    { index: 4, name: 'REG_4', byte_offset: 13, value: '0x0000' },
-    { index: 5, name: 'REG_5', byte_offset: 15, value: '0x0000' },
-    { index: 6, name: 'REG_6', byte_offset: 17, value: '0x0000' },
-    { index: 7, name: 'REG_7', byte_offset: 19, value: '0x0000' },
-    { index: 8, name: 'REG_8', byte_offset: 21, value: '0x0000' },
-    { index: 9, name: 'REG_9', byte_offset: 23, value: '0x0000' },
-  ],
+
+const normalizeHexValue = (value: string) => value.trim().replace(/^0x/i, '');
+const isValidHexValue = (value: string, maxDigits: number) => {
+  const normalized = normalizeHexValue(value);
+  return normalized.length > 0
+    && normalized.length <= maxDigits
+    && /^[\da-f]+$/i.test(normalized);
 };
+const formatHexValue = (value: string, digits: number) => (
+  `0x${normalizeHexValue(value).padStart(digits, '0').toUpperCase()}`
+);
 
 interface HeaderByte {
   byte_index: number;
@@ -136,29 +125,43 @@ const isNewerPayload = (next: MqttPayloadUpdate, current: MqttPayloadUpdate | nu
   return new Date(next.receivedAt).getTime() >= new Date(current.receivedAt).getTime();
 };
 
-const HubScreen: React.FC = () => {
+const formatReceivedAt = (receivedAt: string) => {
+  const date = new Date(receivedAt);
+  return Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleString();
+};
+
+type HubScreenProps = NativeStackScreenProps<HubStackParamList, 'HubHome'>;
+
+const HubScreen: React.FC<HubScreenProps> = ({ navigation }) => {
   const { subscribeToMqttPayloads, subscribeToMqttStatus } = useSocket();
   const [payload, setPayload] = useState<MqttPayloadUpdate | null>(null);
+  const [commandHeaderValues, setCommandHeaderValues] = useState<string[]>(
+    () => Array.from({ length: VFD_HEADER_BYTE_COUNT }, () => '00')
+  );
+  const [commandRegisterValues, setCommandRegisterValues] = useState<string[]>(
+    () => Array.from({ length: VFD_REGISTER_COUNT }, (_, index) => index < 3 ? '0001' : '0000')
+  );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [mqttStatus, setMqttStatus] = useState<MqttConnectionStatus>({
-    state: 'connecting',
-    connected: false,
-  });
-  const [mqttActionLoading, setMqttActionLoading] = useState(false);
-  const [mqttActionError, setMqttActionError] = useState<string | null>(null);
+  const [mqttStatus, setMqttStatus] = useState<MqttConnectionStatus>(createInitialMqttStatus);
   const [sendActionLoading, setSendActionLoading] = useState(false);
   const [sendActionError, setSendActionError] = useState<string | null>(null);
   const [sendActionSuccess, setSendActionSuccess] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(Date.now());
+  const [headersExpanded, setHeadersExpanded] = useState(false);
+  const [registersExpanded, setRegistersExpanded] = useState(false);
 
   useEffect(() => {
+    let receivedSocketStatus = false;
     const unsubscribePayloads = subscribeToMqttPayloads((update) => {
       if (update.topic === VFD_TOPIC) {
         setPayload((current) => isNewerPayload(update, current) ? update : current);
       }
     });
-    const unsubscribeStatus = subscribeToMqttStatus(setMqttStatus);
+    const unsubscribeStatus = subscribeToMqttStatus((status) => {
+      receivedSocketStatus = true;
+      setMqttStatus((current) => normalizeMqttStatus(status, current));
+    });
 
     api.get('/devices/mqtt-payload', { params: { topic: VFD_TOPIC } })
       .then(({ data }) => {
@@ -178,10 +181,13 @@ const HubScreen: React.FC = () => {
       .finally(() => setLoading(false));
 
     api.get('/devices/mqtt/status')
-      .then(({ data }) => setMqttStatus(data))
+      .then(({ data }) => {
+        if (!receivedSocketStatus) {
+          setMqttStatus((current) => normalizeMqttStatus(data, current));
+        }
+      })
       .catch((error) => {
         console.error('Error fetching MQTT connection status:', error);
-        setMqttActionError('Unable to load MQTT broker status.');
       });
 
     return () => {
@@ -198,33 +204,40 @@ const HubScreen: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  const toggleMqttConnection = async () => {
-    const endpoint = mqttStatus.connected || mqttStatus.state === 'connecting'
-      ? '/devices/mqtt/disconnect'
-      : '/devices/mqtt/connect';
-
-    setMqttActionLoading(true);
-    setMqttActionError(null);
-    try {
-      const { data } = await api.post(endpoint);
-      setMqttStatus(data);
-    } catch (error) {
-      console.error('Error changing MQTT broker connection:', error);
-      setMqttActionError('Unable to change MQTT broker connection.');
-    } finally {
-      setMqttActionLoading(false);
-    }
-  };
-
   const sendPayload = async () => {
     if (!mqttStatus.connected || sendActionLoading) return;
+    const headerValuesValid = commandHeaderValues.every((value) => isValidHexValue(value, 2));
+    const registerValuesValid = commandRegisterValues.every((value) => isValidHexValue(value, 4));
+    if (!headerValuesValid || !registerValuesValid) {
+      setSendActionError('Enter a valid hexadecimal value for every header byte and register.');
+      return;
+    }
 
     setSendActionLoading(true);
     setSendActionError(null);
     setSendActionSuccess(null);
     try {
       await api.post('/devices/mqtt/command', {
-        rawPayload: JSON.stringify(VFD_COMMAND_PAYLOAD),
+        rawPayload: JSON.stringify({
+          frame_info: {
+            header_size_bytes: VFD_HEADER_BYTE_COUNT,
+            register_count: VFD_REGISTER_COUNT,
+            register_width_bits: 16,
+            total_size_bytes: VFD_HEADER_BYTE_COUNT + (VFD_REGISTER_COUNT * 2),
+            endianness: 'big-endian',
+          },
+          header: commandHeaderValues.map((value, byte_index) => ({
+            byte_index,
+            name: `ID_BYTE_${byte_index}`,
+            value: formatHexValue(value, 2),
+          })),
+          registers: commandRegisterValues.map((value, index) => ({
+            index,
+            name: `REG_${index}`,
+            byte_offset: VFD_HEADER_BYTE_COUNT + (index * 2),
+            value: formatHexValue(value, 4),
+          })),
+        }),
       });
       setSendActionSuccess(`Command frame published to ${VFD_COMMAND_TOPIC}.`);
     } catch (error) {
@@ -242,50 +255,41 @@ const HubScreen: React.FC = () => {
   const lastReceived = payload ? new Date(payload.receivedAt).getTime() : Number.NaN;
   const isOnline = Number.isFinite(lastReceived)
     && currentTime - lastReceived <= TELEMETRY_STALE_AFTER_MS;
+  const isConnectionPending = mqttStatus.state === 'connecting'
+    || mqttStatus.state === 'reconnecting';
+  const connectionStateStyle = mqttStatus.connected
+    ? styles.onlineText
+    : mqttStatus.state === 'error'
+      ? styles.connectionError
+      : isConnectionPending
+        ? styles.connectionPending
+        : styles.offlineText;
+  const commandFrameComplete = commandHeaderValues.every((value) => isValidHexValue(value, 2))
+    && commandRegisterValues.every((value) => isValidHexValue(value, 4));
 
   return (
     <View style={styles.container}>
       <Text style={styles.header}>Hub</Text>
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.connectionCard}>
-          <View style={styles.connectionRow}>
-            <View>
-              <Text style={styles.connectionTitle}>Hub connection</Text>
-              <Text style={[
-                styles.connectionState,
-                mqttStatus.connected ? styles.onlineText : styles.offlineText,
-              ]}>
-                {mqttStatus.state === 'connected'
-                  ? 'Connected'
-                  : mqttStatus.state === 'connecting'
-                    ? 'Connecting'
-                    : 'Disconnected'}
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[
-                styles.connectionButton,
-                mqttStatus.connected || mqttStatus.state === 'connecting'
-                  ? styles.disconnectButton
-                  : styles.connectButton,
-              ]}
-              onPress={toggleMqttConnection}
-              disabled={mqttActionLoading}
-              accessibilityRole="button"
-              accessibilityLabel={mqttStatus.connected ? 'Disconnect from Hub' : 'Connect to Hub'}
-            >
-              <Text style={styles.connectionButtonText}>
-                {mqttActionLoading
-                  ? 'Please wait...'
-                  : mqttStatus.connected || mqttStatus.state === 'connecting'
-                    ? 'Disconnect from Hub'
-                    : 'Connect to Hub'}
-              </Text>
-            </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.connectionSummary}
+          onPress={() => navigation.navigate('HubConnection')}
+          accessibilityRole="button"
+          accessibilityLabel="Manage Hub connection"
+        >
+          <View style={styles.connectionSummaryDetails}>
+            <Text style={styles.connectionTitle}>Hub connection</Text>
+            <Text style={[styles.connectionState, connectionStateStyle]}>
+              {getMqttConnectionLabel(mqttStatus.state)}
+            </Text>
+            <Text style={styles.connectionHint} numberOfLines={1}>
+              {mqttStatus.error || (mqttStatus.broker.host
+                ? `${mqttStatus.broker.host}:${mqttStatus.broker.port}${mqttStatus.broker.tls ? ' · TLS' : ''}`
+                : 'Tap to configure a broker')}
+            </Text>
           </View>
-          <Text style={styles.connectionHint}>Connection status reflects the MQTT broker.</Text>
-          {mqttActionError ? <Text style={styles.connectionError}>{mqttActionError}</Text> : null}
-        </View>
+          <Text style={styles.connectionSummaryAction}>Manage ›</Text>
+        </TouchableOpacity>
 
         <View style={styles.deviceCard}>
           <View style={styles.deviceHeader}>
@@ -304,29 +308,12 @@ const HubScreen: React.FC = () => {
                   {isOnline ? 'Online' : payload ? 'Telemetry stale' : 'No telemetry'}
                 </Text>
               </View>
-              <TouchableOpacity
-                style={[
-                  styles.sendButton,
-                  (!mqttStatus.connected || sendActionLoading) && styles.disabledButton,
-                ]}
-                onPress={sendPayload}
-                disabled={!mqttStatus.connected || sendActionLoading}
-                accessibilityRole="button"
-                accessibilityLabel={`Send configured VFD command frame to ${VFD_COMMAND_TOPIC}`}
-              >
-                <Text style={styles.sendButtonText}>
-                  {sendActionLoading ? 'Sending...' : 'Send'}
-                </Text>
-              </TouchableOpacity>
             </View>
           </View>
 
           <Text style={styles.telemetryHint}>
-            Online means a VFD message arrived within 5 minutes; otherwise telemetry is stale.
+            This is the last received telemetry and remains visible while disconnected. It is online only if a message arrived within 5 minutes.
           </Text>
-          <Text style={styles.sendTopic}>Sends the configured command frame to {VFD_COMMAND_TOPIC}</Text>
-          {sendActionError ? <Text style={styles.connectionError}>{sendActionError}</Text> : null}
-          {sendActionSuccess ? <Text style={styles.sendSuccess}>{sendActionSuccess}</Text> : null}
 
           <View style={styles.divider} />
 
@@ -334,43 +321,67 @@ const HubScreen: React.FC = () => {
             <ActivityIndicator style={styles.loading} size="large" color={colors.primary} />
           ) : payload ? (
             <>
-              <View style={styles.readingHeader}>
-                <Text style={styles.sectionTitle}>Headers</Text>
-                <Text style={styles.registerCount}>{frame?.headers.length || 0} / 5</Text>
-              </View>
-              {frame && frame.headers.length > 0 ? (
-                frame.headers.map((header) => (
-                  <View key={header.byte_index} style={styles.registerRow}>
-                    <View style={styles.registerLabel}>
-                      <Text style={styles.registerIndex}>
-                        {String(header.byte_index).padStart(2, '0')}
-                      </Text>
-                      <Text style={styles.registerName}>{header.name}</Text>
+              <TouchableOpacity
+                style={styles.accordionHeader}
+                onPress={() => setHeadersExpanded((expanded) => !expanded)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: headersExpanded }}
+                accessibilityLabel="Toggle received headers"
+              >
+                <Text style={styles.sectionTitle}>Last received headers</Text>
+                <View style={styles.accordionSummary}>
+                  <Text style={styles.registerCount}>{frame?.headers.length || 0} / {VFD_HEADER_BYTE_COUNT}</Text>
+                  <Text style={styles.accordionIndicator}>{headersExpanded ? '▾' : '▸'}</Text>
+                </View>
+              </TouchableOpacity>
+              {headersExpanded ? (
+                frame && frame.headers.length > 0 ? (
+                  frame.headers.map((header) => (
+                    <View key={header.byte_index} style={styles.registerRow}>
+                      <View style={styles.registerLabel}>
+                        <Text style={styles.registerIndex}>
+                          {String(header.byte_index).padStart(2, '0')}
+                        </Text>
+                        <Text style={styles.registerName}>{header.name}</Text>
+                      </View>
+                      <Text style={styles.registerValue}>{String(header.value)}</Text>
                     </View>
-                    <Text style={styles.registerValue}>{String(header.value)}</Text>
-                  </View>
-                ))
-              ) : (
-                <Text style={styles.emptyText}>No header bytes in this payload.</Text>
-              )}
+                  ))
+                ) : (
+                  <Text style={styles.emptyText}>No header bytes in this payload.</Text>
+                )
+              ) : null}
               <View style={styles.sectionSpacing} />
 
-              <View style={styles.readingHeader}>
-                <Text style={styles.sectionTitle}>Registers</Text>
-                <Text style={styles.registerCount}>{frame?.registers.length || 0} / 10</Text>
-              </View>
-              {frame && frame.registers.length > 0 ? frame.registers.map((register) => (
-                <View key={register.index} style={styles.registerRow}>
-                  <View style={styles.registerLabel}>
-                    <Text style={styles.registerIndex}>{String(register.index).padStart(2, '0')}</Text>
-                    <Text style={styles.registerName}>{register.name}</Text>
-                  </View>
-                  <Text style={styles.registerValue}>{String(register.value)}</Text>
+              <TouchableOpacity
+                style={styles.accordionHeader}
+                onPress={() => setRegistersExpanded((expanded) => !expanded)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: registersExpanded }}
+                accessibilityLabel="Toggle received registers"
+              >
+                <Text style={styles.sectionTitle}>Last received registers</Text>
+                <View style={styles.accordionSummary}>
+                  <Text style={styles.registerCount}>{frame?.registers.length || 0} / {VFD_REGISTER_COUNT}</Text>
+                  <Text style={styles.accordionIndicator}>{registersExpanded ? '▾' : '▸'}</Text>
                 </View>
-              )) : (
-                <Text style={styles.emptyText}>{frame?.issue}</Text>
-              )}
-              <Text style={styles.timestamp}>Updated {formatTime(payload.receivedAt)}</Text>
+              </TouchableOpacity>
+              {registersExpanded ? (
+                frame && frame.registers.length > 0 ? frame.registers.map((register) => (
+                  <View key={register.index} style={styles.registerRow}>
+                    <View style={styles.registerLabel}>
+                      <Text style={styles.registerIndex}>{String(register.index).padStart(2, '0')}</Text>
+                      <Text style={styles.registerName}>{register.name}</Text>
+                    </View>
+                    <Text style={styles.registerValue}>{String(register.value)}</Text>
+                  </View>
+                )) : (
+                  <Text style={styles.emptyText}>{frame?.issue}</Text>
+                )
+              ) : null}
+              <Text style={styles.timestamp}>
+                Last received: {formatReceivedAt(payload.receivedAt)} ({formatTime(payload.receivedAt)})
+              </Text>
             </>
           ) : (
             <View style={styles.emptyState}>
@@ -380,6 +391,90 @@ const HubScreen: React.FC = () => {
               </Text>
             </View>
           )}
+        </View>
+
+        <View style={styles.commandCard}>
+          <Text style={styles.sectionTitle}>Outgoing command frame</Text>
+          <Text style={styles.telemetryHint}>
+            Enter each value in hexadecimal. Header bytes accept up to 2 digits; registers accept up to 4. Defaults are headers 00, first three registers 0001, and remaining registers 0000.
+          </Text>
+          <Text style={styles.sendTopic}>Publishes to {VFD_COMMAND_TOPIC}</Text>
+          <View style={styles.divider} />
+
+          <View style={styles.readingHeader}>
+            <Text style={styles.sectionTitle}>Header bytes</Text>
+            <Text style={styles.registerCount}>{VFD_HEADER_BYTE_COUNT} required</Text>
+          </View>
+          {commandHeaderValues.map((value, index) => (
+            <View key={`header-${index}`} style={styles.commandRow}>
+              <Text style={styles.commandFieldLabel}>{`ID_BYTE_${index}`}</Text>
+              <TextInput
+                style={styles.commandValueInput}
+                value={value}
+                onChangeText={(nextValue) => {
+                  setCommandHeaderValues((current) => current.map(
+                    (currentValue, currentIndex) => currentIndex === index ? nextValue : currentValue
+                  ));
+                  setSendActionError(null);
+                  setSendActionSuccess(null);
+                }}
+                placeholder="00"
+                placeholderTextColor={colors.gray}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                accessibilityLabel={`Command header byte ${index}`}
+              />
+            </View>
+          ))}
+
+          <View style={styles.sectionSpacing} />
+          <View style={styles.readingHeader}>
+            <Text style={styles.sectionTitle}>Registers</Text>
+            <Text style={styles.registerCount}>{VFD_REGISTER_COUNT} required</Text>
+          </View>
+          {commandRegisterValues.map((value, index) => (
+            <View key={`register-${index}`} style={styles.commandRow}>
+              <Text style={styles.commandFieldLabel}>{`REG_${index}`}</Text>
+              <TextInput
+                style={styles.commandValueInput}
+                value={value}
+                onChangeText={(nextValue) => {
+                  setCommandRegisterValues((current) => current.map(
+                    (currentValue, currentIndex) => currentIndex === index ? nextValue : currentValue
+                  ));
+                  setSendActionError(null);
+                  setSendActionSuccess(null);
+                }}
+                placeholder="0000"
+                placeholderTextColor={colors.gray}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                accessibilityLabel={`Command register ${index}`}
+              />
+            </View>
+          ))}
+
+          {sendActionError ? <Text style={styles.connectionError}>{sendActionError}</Text> : null}
+          {sendActionSuccess ? <Text style={styles.sendSuccess}>{sendActionSuccess}</Text> : null}
+          <TouchableOpacity
+            style={[
+              styles.sendButton,
+              (!mqttStatus.connected || sendActionLoading || !commandFrameComplete) && styles.disabledButton,
+            ]}
+            onPress={sendPayload}
+            disabled={!mqttStatus.connected || sendActionLoading || !commandFrameComplete}
+            accessibilityRole="button"
+            accessibilityLabel={`Send command frame to ${VFD_COMMAND_TOPIC}`}
+          >
+            <Text style={styles.sendButtonText}>
+              {sendActionLoading ? 'Sending...' : 'Send command frame'}
+            </Text>
+          </TouchableOpacity>
+          {!commandFrameComplete ? (
+            <Text style={styles.connectionHint}>Complete all 15 fields with valid hex values to enable sending.</Text>
+          ) : !mqttStatus.connected ? (
+            <Text style={styles.connectionHint}>Connect to the Hub before sending.</Text>
+          ) : null}
         </View>
       </ScrollView>
     </View>
@@ -395,7 +490,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   content: { padding: spacing.md },
-  connectionCard: {
+  connectionSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: colors.background,
     padding: spacing.md,
     borderRadius: 12,
@@ -406,10 +504,23 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  connectionSummaryDetails: { flex: 1, marginRight: spacing.sm },
+  connectionSummaryAction: { ...typography.tiny, color: colors.primary, fontWeight: 'bold' },
   deviceCard: {
     backgroundColor: colors.background,
     padding: spacing.md,
     borderRadius: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  commandCard: {
+    backgroundColor: colors.background,
+    padding: spacing.md,
+    borderRadius: 12,
+    marginTop: spacing.md,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -447,26 +558,52 @@ const styles = StyleSheet.create({
   },
   disabledButton: { opacity: 0.5 },
   sendButtonText: { ...typography.small, color: colors.background, fontWeight: 'bold' },
+  commandRow: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  commandFieldLabel: { ...typography.body, color: colors.dark },
+  commandValueInput: {
+    width: 140,
+    minHeight: 42,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    paddingHorizontal: spacing.sm,
+    color: colors.dark,
+    backgroundColor: colors.background,
+    textAlign: 'right',
+  },
   telemetryHint: { ...typography.tiny, color: colors.gray, marginTop: spacing.sm },
   sendTopic: { ...typography.tiny, color: colors.gray, marginTop: spacing.xs },
   sendSuccess: { ...typography.tiny, color: colors.success, marginTop: spacing.sm },
   divider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.md },
-  connectionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   connectionTitle: { ...typography.small, color: colors.dark, fontWeight: 'bold' },
   connectionState: { ...typography.tiny, marginTop: spacing.xs },
-  connectionButton: { borderRadius: 8, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  connectButton: { backgroundColor: colors.primary },
-  disconnectButton: { backgroundColor: colors.danger },
-  connectionButtonText: { ...typography.small, color: colors.background, fontWeight: 'bold' },
   connectionHint: { ...typography.tiny, color: colors.gray, marginTop: spacing.xs },
   connectionError: { ...typography.tiny, color: colors.danger, marginTop: spacing.sm },
+  connectionPending: { color: colors.warning },
   loading: { marginVertical: spacing.xl },
   sectionSpacing: { height: spacing.md },
   readingHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.sm },
+  accordionHeader: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  accordionSummary: { flexDirection: 'row', alignItems: 'center' },
+  accordionIndicator: {
+    color: colors.primary,
+    fontSize: 20,
+    marginLeft: spacing.sm,
+  },
   sectionTitle: { ...typography.h3, color: colors.dark },
   registerCount: { ...typography.small, color: colors.gray, alignSelf: 'center' },
   registerRow: {

@@ -8,6 +8,7 @@ import {
 } from '../types';
 
 let socket: Socket | null = null;
+let connectionOwners = 0;
 
 const getSocket = (): Socket => {
   if (!socket) {
@@ -37,7 +38,7 @@ const getSocket = (): Socket => {
   return socket;
 };
 
-export const connectSocket = (): void => {
+const ensureSocketConnected = (): void => {
   const s = getSocket();
   if (!s.connected && !s.active) {
     console.log('Connecting to WebSocket server...', WS_URL);
@@ -45,17 +46,24 @@ export const connectSocket = (): void => {
   }
 };
 
+export const connectSocket = (): void => {
+  connectionOwners += 1;
+  ensureSocketConnected();
+};
+
 export const disconnectSocket = (): void => {
-  const s = getSocket();
-  if (s.connected) {
-    s.disconnect();
+  connectionOwners = Math.max(0, connectionOwners - 1);
+  if (connectionOwners === 0) {
+    if (socket && (socket.connected || socket.active)) {
+      socket.disconnect();
+    }
+    socket = null;
   }
-  socket = null;
 };
 
 export const onDeviceUpdate = (callback: (data: DeviceUpdate) => void): (() => void) => {
   const s = getSocket();
-  connectSocket();
+  ensureSocketConnected();
 
   const handleDeviceUpdate = (data: DeviceUpdate) => {
     console.log('Received device update:', data);
@@ -73,7 +81,7 @@ export const onMqttPayload = (
   callback: (data: MqttPayloadUpdate) => void
 ): (() => void) => {
   const s = getSocket();
-  connectSocket();
+  ensureSocketConnected();
 
   s.on('mqtt_payload', callback);
 
@@ -86,7 +94,7 @@ export const onMqttStatus = (
   callback: (data: MqttConnectionStatus) => void
 ): (() => void) => {
   const s = getSocket();
-  connectSocket();
+  ensureSocketConnected();
 
   s.on('mqtt_status', callback);
 
@@ -97,7 +105,7 @@ export const onMqttStatus = (
 
 export const onMqttLog = (callback: (data: MqttMessageLog) => void): (() => void) => {
   const s = getSocket();
-  connectSocket();
+  ensureSocketConnected();
 
   s.on('mqtt_log', callback);
 
@@ -108,7 +116,7 @@ export const onMqttLog = (callback: (data: MqttMessageLog) => void): (() => void
 
 export const onMqttLogsCleared = (callback: () => void): (() => void) => {
   const s = getSocket();
-  connectSocket();
+  ensureSocketConnected();
 
   s.on('mqtt_logs_cleared', callback);
 

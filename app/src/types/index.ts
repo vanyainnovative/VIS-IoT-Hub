@@ -38,8 +38,15 @@ export interface MqttMessageLog {
 }
 
 export interface MqttConnectionStatus {
-  state: 'connecting' | 'connected' | 'disconnected';
+  state: 'connecting' | 'connected' | 'disconnected' | 'reconnecting' | 'error';
   connected: boolean;
+  error: string | null;
+  broker: {
+    host: string;
+    port: number;
+    tls: boolean;
+    credentialsConfigured: boolean;
+  };
 }
 
 export interface AuthState {

@@ -83,7 +83,14 @@ router.get('/mqtt/status', authMiddleware, (req, res) => {
 });
 
 router.post('/mqtt/connect', authMiddleware, (req, res) => {
-  res.json(mqttService.start());
+  try {
+    res.json(mqttService.start(req.body));
+  } catch (error) {
+    logger.error('Connect MQTT broker error:', error.message);
+    res.status(error.statusCode || 500).json({
+      error: error.statusCode === 400 ? error.message : 'Failed to connect to MQTT broker',
+    });
+  }
 });
 
 router.post('/mqtt/disconnect', authMiddleware, (req, res) => {

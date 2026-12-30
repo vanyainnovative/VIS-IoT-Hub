@@ -141,6 +141,43 @@ Returns last 100 readings ordered by most recent.
 
 ---
 
+### Connect to an MQTT broker
+**POST** `/devices/mqtt/connect`
+
+Connects the backend's shared MQTT client to the supplied broker. This changes the broker for every user of this backend. Broker settings and credentials remain in backend memory only and reset when the backend restarts.
+
+**Request:**
+```json
+{
+  "host": "broker.example.com",
+  "port": 8883,
+  "tls": true,
+  "username": "optional-user",
+  "password": "optional-password"
+}
+```
+
+Use a hostname or IP address without a scheme or path. MQTT over TCP is used; TLS is controlled by `tls`. Credentials are optional and are never returned by status or included in logs.
+
+**Response (200):**
+```json
+{
+  "state": "connecting",
+  "connected": false,
+  "error": null,
+  "broker": {
+    "host": "broker.example.com",
+    "port": 8883,
+    "tls": true,
+    "credentialsConfigured": true
+  }
+}
+```
+
+`state` can be `disconnected`, `connecting`, `connected`, `reconnecting`, or `error`. `GET /devices/mqtt/status` returns the same status shape. `POST /devices/mqtt/disconnect` stops the shared connection.
+
+---
+
 ### Send the current VFD payload
 **POST** `/devices/mqtt/command`
 

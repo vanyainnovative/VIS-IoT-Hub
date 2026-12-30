@@ -1,9 +1,14 @@
 # MQTT Broker Setup Guide
 
 ## Current Status
-✅ Using public broker: `test.mosquitto.org`
 
-This works for MVP testing!
+The backend starts with the broker configured by `MQTT_BROKER_URL` and `MQTT_PORT` (the development default is `test.mosquitto.org`). In the Hub, an authenticated user can connect the shared backend MQTT client to another MQTT-over-TCP broker by entering its host, port, TLS setting, and optional credentials.
+
+The Hub connection screen includes quick-select presets for `test.mosquitto.org:8883` with TLS and `broker.hivemq.com:1883` without TLS, and also permits a custom broker.
+
+This setting affects all users of the backend and lasts only until the backend restarts. Credentials are held in backend memory and are not saved to the database or browser storage. Use TLS and a trusted broker for production.
+
+Both quick-select brokers are shared public services. HiveMQ's preset uses unencrypted MQTT on port 1883. Do not send private data or production VFD commands through public brokers.
 
 ---
 
