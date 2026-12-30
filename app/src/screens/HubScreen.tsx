@@ -150,6 +150,8 @@ const HubScreen: React.FC<HubScreenProps> = ({ navigation }) => {
   const [currentTime, setCurrentTime] = useState(Date.now());
   const [headersExpanded, setHeadersExpanded] = useState(false);
   const [registersExpanded, setRegistersExpanded] = useState(false);
+  const [commandHeadersExpanded, setCommandHeadersExpanded] = useState(false);
+  const [commandRegistersExpanded, setCommandRegistersExpanded] = useState(false);
 
   useEffect(() => {
     let receivedSocketStatus = false;
@@ -401,11 +403,20 @@ const HubScreen: React.FC<HubScreenProps> = ({ navigation }) => {
           <Text style={styles.sendTopic}>Publishes to {VFD_COMMAND_TOPIC}</Text>
           <View style={styles.divider} />
 
-          <View style={styles.readingHeader}>
+          <TouchableOpacity
+            style={styles.accordionHeader}
+            onPress={() => setCommandHeadersExpanded((expanded) => !expanded)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: commandHeadersExpanded }}
+            accessibilityLabel="Toggle outgoing command header bytes"
+          >
             <Text style={styles.sectionTitle}>Header bytes</Text>
-            <Text style={styles.registerCount}>{VFD_HEADER_BYTE_COUNT} required</Text>
-          </View>
-          {commandHeaderValues.map((value, index) => (
+            <View style={styles.accordionSummary}>
+              <Text style={styles.registerCount}>{VFD_HEADER_BYTE_COUNT} required</Text>
+              <Text style={styles.accordionIndicator}>{commandHeadersExpanded ? '▾' : '▸'}</Text>
+            </View>
+          </TouchableOpacity>
+          {commandHeadersExpanded ? commandHeaderValues.map((value, index) => (
             <View key={`header-${index}`} style={styles.commandRow}>
               <Text style={styles.commandFieldLabel}>{`ID_BYTE_${index}`}</Text>
               <TextInput
@@ -425,14 +436,23 @@ const HubScreen: React.FC<HubScreenProps> = ({ navigation }) => {
                 accessibilityLabel={`Command header byte ${index}`}
               />
             </View>
-          ))}
+          )) : null}
 
           <View style={styles.sectionSpacing} />
-          <View style={styles.readingHeader}>
+          <TouchableOpacity
+            style={styles.accordionHeader}
+            onPress={() => setCommandRegistersExpanded((expanded) => !expanded)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: commandRegistersExpanded }}
+            accessibilityLabel="Toggle outgoing command registers"
+          >
             <Text style={styles.sectionTitle}>Registers</Text>
-            <Text style={styles.registerCount}>{VFD_REGISTER_COUNT} required</Text>
-          </View>
-          {commandRegisterValues.map((value, index) => (
+            <View style={styles.accordionSummary}>
+              <Text style={styles.registerCount}>{VFD_REGISTER_COUNT} required</Text>
+              <Text style={styles.accordionIndicator}>{commandRegistersExpanded ? '▾' : '▸'}</Text>
+            </View>
+          </TouchableOpacity>
+          {commandRegistersExpanded ? commandRegisterValues.map((value, index) => (
             <View key={`register-${index}`} style={styles.commandRow}>
               <Text style={styles.commandFieldLabel}>{`REG_${index}`}</Text>
               <TextInput
@@ -452,7 +472,7 @@ const HubScreen: React.FC<HubScreenProps> = ({ navigation }) => {
                 accessibilityLabel={`Command register ${index}`}
               />
             </View>
-          ))}
+          )) : null}
 
           {sendActionError ? <Text style={styles.connectionError}>{sendActionError}</Text> : null}
           {sendActionSuccess ? <Text style={styles.sendSuccess}>{sendActionSuccess}</Text> : null}

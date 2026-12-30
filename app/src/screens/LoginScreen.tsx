@@ -13,8 +13,8 @@ import { colors, spacing, typography } from '../utils/theme';
 import { getErrorMessage } from '../utils/errors';
 
 const LoginScreen: React.FC = () => {
-  const [email, setEmail] = useState('admin@example.com');
-  const [password, setPassword] = useState('admin123456');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const { signIn } = useAuth();
 
@@ -75,11 +75,6 @@ const LoginScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Demo Credentials:</Text>
-          <Text style={styles.footerValue}>admin@example.com</Text>
-          <Text style={styles.footerValue}>admin123456</Text>
-        </View>
       </View>
     </View>
   );
@@ -131,22 +126,6 @@ const styles = StyleSheet.create({
   buttonText: {
     color: colors.background,
     ...typography.body,
-    fontWeight: 'bold',
-  },
-  footer: {
-    alignItems: 'center',
-    paddingTop: spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  footerText: {
-    ...typography.small,
-    color: colors.gray,
-    marginBottom: spacing.sm,
-  },
-  footerValue: {
-    ...typography.small,
-    color: colors.dark,
     fontWeight: 'bold',
   },
 });
