@@ -10,7 +10,7 @@ import {
 } from '../services/socket';
 import {
   DeviceUpdate,
-  MqttConnectionStatus,
+  MqttStatusUpdate,
   MqttMessageLog,
   MqttPayloadUpdate,
 } from '../types';
@@ -33,7 +33,7 @@ export const useSocket = () => {
   ) => onMqttPayload(callback), []);
 
   const subscribeToMqttStatus = useCallback((
-    callback: (data: MqttConnectionStatus) => void
+    callback: (data: MqttStatusUpdate) => void
   ) => onMqttStatus(callback), []);
 
   const subscribeToMqttLogs = useCallback((

@@ -49,6 +49,9 @@ export interface MqttConnectionStatus {
   };
 }
 
+// Socket status events omit broker details; fetch those from the authenticated API.
+export type MqttStatusUpdate = Omit<MqttConnectionStatus, 'broker'>;
+
 export interface AuthState {
   isLoading: boolean;
   isSignedIn: boolean;

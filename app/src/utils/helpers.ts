@@ -1,8 +1,16 @@
-import { formatDistanceToNow } from 'date-fns';
+import { format, formatDistanceToNow } from 'date-fns';
 
 export const formatTime = (date: string | Date): string => {
   try {
     return formatDistanceToNow(new Date(date), { addSuffix: true });
+  } catch (error) {
+    return 'Unknown';
+  }
+};
+
+export const formatDateTime = (date: string | Date): string => {
+  try {
+    return format(new Date(date), 'dd MMM yyyy, hh:mm:ss a');
   } catch (error) {
     return 'Unknown';
   }

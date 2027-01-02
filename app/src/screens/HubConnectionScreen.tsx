@@ -41,36 +41,50 @@ const HubConnectionScreen: React.FC<HubConnectionScreenProps> = ({ navigation })
   const [mqttActionError, setMqttActionError] = useState<string | null>(null);
 
   useEffect(() => {
-    let receivedSocketStatus = false;
+    // Socket events omit the broker, so reload the full status after each one.
+    let latestStatusRequest = 0;
+    let formInitialized = false;
+    const refreshMqttStatus = () => {
+      const request = ++latestStatusRequest;
+      api.get('/devices/mqtt/status')
+        .then(({ data }) => {
+          if (request !== latestStatusRequest) return;
+          const status = normalizeMqttStatus(data, createInitialMqttStatus());
+          setMqttStatus(status);
+          // Once loaded, leave the form alone while the user can edit it.
+          const formLocked = status.connected
+            || status.state === 'connecting'
+            || status.state === 'reconnecting';
+          if (!formInitialized || formLocked) {
+            formInitialized = true;
+            setBrokerHost(status.broker.host);
+            setBrokerPort(String(status.broker.port));
+            setBrokerTls(status.broker.tls);
+          }
+        })
+        .catch((error) => {
+          if (request !== latestStatusRequest) return;
+          const message = getErrorMessage(error);
+          console.error('Error fetching MQTT connection status:', message);
+          setMqttActionError(message);
+        });
+    };
     const unsubscribeStatus = subscribeToMqttStatus((status) => {
-      receivedSocketStatus = true;
       setMqttStatus((current) => normalizeMqttStatus(status, current));
-      setBrokerHost(status.broker.host);
-      setBrokerPort(String(status.broker.port));
-      setBrokerTls(status.broker.tls);
       if (status.connected) {
         setMqttActionError(null);
         setBrokerUsername('');
         setBrokerPassword('');
       }
+      refreshMqttStatus();
     });
 
-    api.get('/devices/mqtt/status')
-      .then(({ data }) => {
-        if (receivedSocketStatus) return;
-        const status = normalizeMqttStatus(data, createInitialMqttStatus());
-        setMqttStatus(status);
-        setBrokerHost(status.broker.host);
-        setBrokerPort(String(status.broker.port));
-        setBrokerTls(status.broker.tls);
-      })
-      .catch((error) => {
-        const message = getErrorMessage(error);
-        console.error('Error fetching MQTT connection status:', message);
-        setMqttActionError(message);
-      });
+    refreshMqttStatus();
 
-    return unsubscribeStatus;
+    return () => {
+      latestStatusRequest += 1;
+      unsubscribeStatus();
+    };
   }, [subscribeToMqttStatus]);
 
   const isConnectionPending = mqttStatus.state === 'connecting'

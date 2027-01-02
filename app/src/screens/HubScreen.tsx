@@ -154,15 +154,28 @@ const HubScreen: React.FC<HubScreenProps> = ({ navigation }) => {
   const [commandRegistersExpanded, setCommandRegistersExpanded] = useState(false);
 
   useEffect(() => {
-    let receivedSocketStatus = false;
     const unsubscribePayloads = subscribeToMqttPayloads((update) => {
       if (update.topic === VFD_TOPIC) {
         setPayload((current) => isNewerPayload(update, current) ? update : current);
       }
     });
+    // Socket events omit the broker, so reload the full status after each one.
+    let latestStatusRequest = 0;
+    const refreshMqttStatus = () => {
+      const request = ++latestStatusRequest;
+      api.get('/devices/mqtt/status')
+        .then(({ data }) => {
+          if (request === latestStatusRequest) {
+            setMqttStatus((current) => normalizeMqttStatus(data, current));
+          }
+        })
+        .catch((error) => {
+          console.error('Error fetching MQTT connection status:', error);
+        });
+    };
     const unsubscribeStatus = subscribeToMqttStatus((status) => {
-      receivedSocketStatus = true;
       setMqttStatus((current) => normalizeMqttStatus(status, current));
+      refreshMqttStatus();
     });
 
     api.get('/devices/mqtt-payload', { params: { topic: VFD_TOPIC } })
@@ -182,17 +195,10 @@ const HubScreen: React.FC<HubScreenProps> = ({ navigation }) => {
       })
       .finally(() => setLoading(false));
 
-    api.get('/devices/mqtt/status')
-      .then(({ data }) => {
-        if (!receivedSocketStatus) {
-          setMqttStatus((current) => normalizeMqttStatus(data, current));
-        }
-      })
-      .catch((error) => {
-        console.error('Error fetching MQTT connection status:', error);
-      });
+    refreshMqttStatus();
 
     return () => {
+      latestStatusRequest += 1;
       unsubscribePayloads();
       unsubscribeStatus();
     };

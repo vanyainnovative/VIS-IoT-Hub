@@ -2,7 +2,7 @@ import io, { Socket } from 'socket.io-client';
 import { WS_URL } from '../utils/constants';
 import {
   DeviceUpdate,
-  MqttConnectionStatus,
+  MqttStatusUpdate,
   MqttMessageLog,
   MqttPayloadUpdate,
 } from '../types';
@@ -91,7 +91,7 @@ export const onMqttPayload = (
 };
 
 export const onMqttStatus = (
-  callback: (data: MqttConnectionStatus) => void
+  callback: (data: MqttStatusUpdate) => void
 ): (() => void) => {
   const s = getSocket();
   ensureSocketConnected();

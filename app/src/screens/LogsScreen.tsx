@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Modal,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -12,7 +11,39 @@ import api from '../services/api';
 import { useSocket } from '../hooks/useSocket';
 import { MqttMessageLog } from '../types';
 import { colors, spacing, typography } from '../utils/theme';
-import { formatTime } from '../utils/helpers';
+import { formatDateTime, formatTime } from '../utils/helpers';
+import { getPayloadSummary, getPayloadView } from '../utils/mqttPayload';
+import MqttPayloadDetails from '../components/MqttPayloadDetails';
+
+const MAX_SUMMARY_VALUES = 20;
+
+const PayloadPreview: React.FC<{ rawPayload: string }> = ({ rawPayload }) => {
+  const summary = useMemo(() => getPayloadSummary(getPayloadView(rawPayload)), [rawPayload]);
+  if (summary.length === 0) {
+    return <Text style={styles.preview} numberOfLines={2}>{rawPayload}</Text>;
+  }
+
+  return (
+    <View style={styles.summary}>
+      {summary.map(({ title, items }, groupIndex) => (
+        <View key={title || 'details'} style={groupIndex > 0 && styles.summaryDivider}>
+          {title ? <Text style={styles.summaryTitle}>{title}</Text> : null}
+          <View style={styles.summaryItems}>
+            {items.slice(0, MAX_SUMMARY_VALUES).map(({ label, value }, index) => (
+              <View key={index} style={styles.summaryItem}>
+                <Text style={styles.summaryLabel} numberOfLines={1}>{label}</Text>
+                <Text style={styles.summaryValue} numberOfLines={1}>{value}</Text>
+              </View>
+            ))}
+            {items.length > MAX_SUMMARY_VALUES ? (
+              <Text style={styles.tapHint}>+{items.length - MAX_SUMMARY_VALUES} more</Text>
+            ) : null}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+};
 
 const mergeLogs = (
   current: MqttMessageLog[],
@@ -25,24 +56,59 @@ const mergeLogs = (
     .slice(0, 500);
 };
 
+// A message can arrive live and also be in the saved history under a different id.
+const SAME_MESSAGE_WINDOW_MS = 5000;
+
+const addSavedLogs = (live: MqttMessageLog[], saved: MqttMessageLog[]): MqttMessageLog[] => {
+  const unmatched = [...live];
+  const savedOnly = saved.filter((entry) => {
+    const match = unmatched.findIndex((candidate) => (
+      candidate.direction === entry.direction
+      && candidate.topic === entry.topic
+      && candidate.rawPayload === entry.rawPayload
+      && Math.abs(
+        new Date(candidate.receivedAt).getTime() - new Date(entry.receivedAt).getTime()
+      ) <= SAME_MESSAGE_WINDOW_MS
+    ));
+    if (match === -1) return true;
+    unmatched.splice(match, 1);
+    return false;
+  });
+  return mergeLogs(live, savedOnly);
+};
+
 const LogsScreen: React.FC = () => {
   const { subscribeToMqttLogs, subscribeToMqttLogsCleared } = useSocket();
   const [logs, setLogs] = useState<MqttMessageLog[]>([]);
+  const [loading, setLoading] = useState(true);
   const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedLog, setSelectedLog] = useState<MqttMessageLog | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
 
   useEffect(() => {
+    let ignoreSavedLogs = false;
     const unsubscribeLogs = subscribeToMqttLogs((entry) => {
       setLogs((current) => mergeLogs(current, [entry]));
     });
     const unsubscribeClear = subscribeToMqttLogsCleared(() => {
+      ignoreSavedLogs = true;
       setLogs([]);
       setSelectedLog(null);
     });
 
+    api.get<MqttMessageLog[]>('/devices/mqtt-logs')
+      .then(({ data }) => {
+        if (!ignoreSavedLogs) setLogs((current) => addSavedLogs(current, data));
+      })
+      .catch((requestError) => {
+        console.error('Error loading saved MQTT logs:', requestError);
+        setError('Unable to load saved MQTT logs. New messages will still appear.');
+      })
+      .finally(() => setLoading(false));
+
     return () => {
+      ignoreSavedLogs = true;
       unsubscribeLogs();
       unsubscribeClear();
     };
@@ -78,11 +144,11 @@ const LogsScreen: React.FC = () => {
         ]}>
           {item.direction === 'sent' ? 'SENT' : 'RECEIVED'}
         </Text>
-        <Text style={styles.logTime}>{formatTime(item.receivedAt)}</Text>
+        <Text style={styles.logTime}>{formatDateTime(item.receivedAt)}</Text>
       </View>
       <Text style={styles.topic} numberOfLines={1}>{item.topic}</Text>
-      <Text style={styles.preview} numberOfLines={2}>{item.rawPayload}</Text>
-      <Text style={styles.tapHint}>Tap to view exact payload</Text>
+      <PayloadPreview rawPayload={item.rawPayload} />
+      <Text style={styles.tapHint}>Tap for full table and JSON</Text>
     </TouchableOpacity>
   );
 
@@ -92,7 +158,7 @@ const LogsScreen: React.FC = () => {
       <View style={styles.toolbar}>
         <View>
           <Text style={styles.subtitle}>MQTT messages</Text>
-          <Text style={styles.logCount}>{logs.length} live messages (latest 500)</Text>
+          <Text style={styles.logCount}>{logs.length} messages (latest 500)</Text>
         </View>
         <TouchableOpacity
           style={[styles.clearButton, (!logs.length || clearing) && styles.disabledButton]}
@@ -115,9 +181,9 @@ const LogsScreen: React.FC = () => {
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>📜</Text>
-            <Text style={styles.emptyTitle}>No MQTT logs yet</Text>
+            <Text style={styles.emptyTitle}>{loading ? 'Loading logs...' : 'No MQTT logs yet'}</Text>
             <Text style={styles.emptyText}>
-              Live MQTT messages will appear here as they arrive.
+              New MQTT messages will appear here as they arrive.
             </Text>
           </View>
         }
@@ -145,11 +211,11 @@ const LogsScreen: React.FC = () => {
             </View>
             <Text style={styles.modalTopic}>{selectedLog?.topic}</Text>
             <Text style={styles.modalTime}>
-              {selectedLog ? formatTime(selectedLog.receivedAt) : ''}
+              {selectedLog
+                ? `${formatDateTime(selectedLog.receivedAt)} (${formatTime(selectedLog.receivedAt)})`
+                : ''}
             </Text>
-            <ScrollView style={styles.payloadScroll}>
-              <Text selectable style={styles.rawPayload}>{selectedLog?.rawPayload || ''}</Text>
-            </ScrollView>
+            {selectedLog ? <MqttPayloadDetails key={selectedLog.id} log={selectedLog} /> : null}
           </View>
         </View>
       </Modal>
@@ -164,7 +230,7 @@ const LogsScreen: React.FC = () => {
           <View style={styles.confirmCard}>
             <Text style={styles.modalTitle}>Clear MQTT logs?</Text>
             <Text style={styles.confirmText}>
-              This clears the current log list. New live MQTT messages will appear as they arrive.
+              This permanently deletes the saved logs for everyone using this backend. New messages will still appear as they arrive.
             </Text>
             <View style={styles.confirmActions}>
               <TouchableOpacity
@@ -249,6 +315,24 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginTop: spacing.xs,
   },
+  summary: { marginTop: spacing.sm },
+  summaryDivider: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    marginTop: spacing.sm,
+    paddingTop: spacing.sm,
+  },
+  summaryTitle: { ...typography.tiny, color: colors.gray, fontWeight: 'bold', marginBottom: spacing.xs },
+  summaryItems: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  summaryItem: {
+    maxWidth: '100%',
+    backgroundColor: colors.light,
+    borderRadius: 6,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  summaryLabel: { fontSize: 10, color: colors.gray },
+  summaryValue: { ...typography.tiny, color: colors.dark, fontWeight: 'bold' },
   tapHint: { ...typography.tiny, color: colors.gray, marginTop: spacing.sm },
   emptyList: { flexGrow: 1 },
   emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
@@ -262,6 +346,9 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   modalCard: {
+    width: '100%',
+    maxWidth: 760,
+    alignSelf: 'center',
     maxHeight: '85%',
     backgroundColor: colors.background,
     borderRadius: 12,
@@ -272,13 +359,6 @@ const styles = StyleSheet.create({
   closeButton: { ...typography.small, color: colors.primary, fontWeight: 'bold' },
   modalTopic: { ...typography.small, color: colors.dark, fontWeight: 'bold', marginTop: spacing.md },
   modalTime: { ...typography.tiny, color: colors.gray, marginTop: spacing.xs },
-  payloadScroll: { marginTop: spacing.md },
-  rawPayload: {
-    color: colors.dark,
-    fontFamily: 'monospace',
-    fontSize: 12,
-    lineHeight: 18,
-  },
   confirmCard: {
     backgroundColor: colors.background,
     borderRadius: 12,

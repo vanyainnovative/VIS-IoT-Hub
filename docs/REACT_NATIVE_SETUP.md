@@ -111,7 +111,7 @@ app/
 
 ### Logs
 - Shows received MQTT messages and successfully published outbound messages live
-- Does not load saved message history from the database when opened
+- Loads the latest 500 saved messages from the database when opened
 - Shows the exact topic and payload when a message tile is opened
 - Keeps the latest 500 live messages for the current screen session
 
